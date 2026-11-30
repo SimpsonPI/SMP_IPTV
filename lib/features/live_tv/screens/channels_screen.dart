@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import 'package:iptv_player/services/xtream_service.dart';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 
@@ -26,7 +25,6 @@ class ChannelsScreen extends StatefulWidget {
 class _ChannelsScreenState extends State<ChannelsScreen> {
   List<dynamic> channels = [];
   List<dynamic> filteredChannels = [];
-
   bool loading = true;
 
   @override
@@ -43,6 +41,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       categoryId: widget.categoryId,
     );
 
+    if (!mounted) return;
     setState(() {
       channels = result;
       filteredChannels = result;
@@ -54,7 +53,6 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     setState(() {
       filteredChannels = channels.where((channel) {
         final name = channel['name']?.toString().toLowerCase() ?? '';
-
         return name.contains(query.toLowerCase());
       }).toList();
     });
@@ -109,7 +107,6 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                                 context: context,
                                 builder: (context) {
                                   final controller = TextEditingController();
-
                                   return AlertDialog(
                                     title: const Text('Controle dos Pais'),
                                     content: TextField(
@@ -122,9 +119,8 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                                     ),
                                     actions: [
                                       TextButton(
-                                        onPressed: () {
-                                          Navigator.pop(context, false);
-                                        },
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
                                         child: const Text('Cancelar'),
                                       ),
                                       ElevatedButton(
@@ -140,12 +136,10 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
                                   );
                                 },
                               );
-
-                              if (allowed != true) {
-                                return;
-                              }
+                              if (allowed != true) return;
                             }
 
+                            if (!mounted) return;
                             Navigator.push(
                               context,
                               MaterialPageRoute(
