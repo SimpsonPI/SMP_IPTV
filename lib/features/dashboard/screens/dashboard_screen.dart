@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'futebol_hoje_screen.dart';
-import 'live_tv_screen.dart';
-import 'settings_screen.dart';
+import 'package:iptv_player/features/football/screens/football_today_screen.dart';
+import 'package:iptv_player/features/live_tv/screens/live_tv_screen.dart';
+import 'package:iptv_player/features/settings/screens/settings_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   final String server;

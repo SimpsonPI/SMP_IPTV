@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'player_screen.dart';
+import 'package:iptv_player/features/player/screens/player_screen.dart';
 
 class FutebolHojeScreen extends StatelessWidget {
   const FutebolHojeScreen({super.key});

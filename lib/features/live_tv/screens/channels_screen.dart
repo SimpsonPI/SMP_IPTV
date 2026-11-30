@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../services/xtream_service.dart';
-import 'player_screen.dart';
+import 'package:iptv_player/services/xtream_service.dart';
+import 'package:iptv_player/features/player/screens/player_screen.dart';
 
 class ChannelsScreen extends StatefulWidget {
   final String server;

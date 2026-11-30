@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../services/xtream_service.dart';
+import 'package:iptv_player/services/xtream_service.dart';
 import 'channels_screen.dart';
 
 class LiveTvScreen extends StatefulWidget {

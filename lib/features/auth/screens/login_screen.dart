@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../services/xtream_service.dart';
-import 'dashboard_screen.dart';
+import 'package:iptv_player/services/xtream_service.dart';
+import 'package:iptv_player/features/dashboard/screens/dashboard_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});

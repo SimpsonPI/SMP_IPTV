@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'screens/home_screen.dart';
+import 'package:iptv_player/features/auth/screens/login_screen.dart';
 import 'package:media_kit/media_kit.dart';
 
 void main() {
