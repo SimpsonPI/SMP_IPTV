@@ -2,24 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-import 'package:iptv_player/services/xtream_service.dart';
-
 class PlayerScreen extends StatefulWidget {
-  final String channelName;
-  final String streamId;
-  final String server;
-  final String username;
-  final String password;
-
-  const PlayerScreen({
-    super.key,
-    required this.channelName,
-    required this.streamId,
-    required this.server,
-    required this.username,
-    required this.password,
-  });
-
+  final String channelName, server, username, password, streamId;
+  final String? directUrl;
+  final String mediaType;
+  final String extension;
+  const PlayerScreen(
+      {super.key,
+      required this.channelName,
+      required this.server,
+      required this.username,
+      required this.password,
+      required this.streamId,
+      this.directUrl,
+      this.mediaType = 'live',
+      this.extension = 'ts'});
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
@@ -27,47 +24,39 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player player;
   late final VideoController controller;
-
-  Map<String, dynamic>? epg;
+  String? failure;
+  String get _url {
+    if (widget.directUrl?.trim().isNotEmpty == true)
+      return widget.directUrl!.trim();
+    final base = widget.server.replaceFirst(RegExp(r'/+$'), '');
+    final kind = widget.mediaType.toLowerCase();
+    final path = kind == 'movie' || kind == 'filme'
+        ? 'movie'
+        : kind == 'series' || kind == 'serie'
+            ? 'series'
+            : 'live';
+    final ext = path == 'live'
+        ? (widget.extension.isEmpty ? 'ts' : widget.extension)
+        : (widget.extension.isEmpty
+            ? (path == 'movie' ? 'mp4' : 'mkv')
+            : widget.extension);
+    return '$base/$path/${Uri.encodeComponent(widget.username)}/${Uri.encodeComponent(widget.password)}/${Uri.encodeComponent(widget.streamId)}.$ext';
+  }
 
   @override
   void initState() {
     super.initState();
-
     player = Player();
-
     controller = VideoController(player);
-
-    final server = widget.server.replaceAll(RegExp(r'/$'), '');
-
-    final streamUrl =
-        '$server/live/${widget.username}/${widget.password}/${widget.streamId}.ts';
-
-    print(streamUrl);
-
-    player.open(Media(streamUrl));
-
-    loadEpg();
+    _open();
   }
 
-  Future<void> loadEpg() async {
+  Future<void> _open() async {
     try {
-      final result = await XtreamService.getShortEpg(
-        server: widget.server,
-        username: widget.username,
-        password: widget.password,
-        streamId: widget.streamId,
-      );
-
-      print(result);
-
-      if (!mounted) return;
-
-      setState(() {
-        epg = result;
-      });
-    } catch (e) {
-      print(e);
+      await player.open(Media(_url));
+    } catch (_) {
+      if (mounted)
+        setState(() => failure = 'Não foi possível iniciar a reprodução.');
     }
   }
 
@@ -78,10 +67,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.channelName)),
-      body: Video(controller: controller),
-    );
-  }
+  Widget build(BuildContext context) => Scaffold(
+      backgroundColor: const Color(0xFF121212),
+      appBar: AppBar(
+          title: Text(widget.channelName),
+          backgroundColor: const Color(0xFF1E1E1E)),
+      body: failure == null
+          ? Center(child: Video(controller: controller))
+          : Center(
+              child:
+                  Text(failure!, style: const TextStyle(color: Colors.white))));
 }

@@ -6,6 +6,7 @@ class ParentalControlService {
   static const String _keyBlockedMovies = 'blocked_movies';
   static const String _keyBlockedSeries = 'blocked_series';
   static const String _keyBlockedLive = 'blocked_live';
+  static const String _keyAdultCategoryIds = 'adult_live_category_ids';
 
   Future<bool> isEnabled() async {
     final prefs = await SharedPreferences.getInstance();
@@ -30,6 +31,22 @@ class ParentalControlService {
   Future<void> setPin(String pin) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyPin, pin);
+  }
+
+  Future<bool> canOpenAdultCategory(String pin) async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedPin = prefs.getString(_keyPin);
+    return savedPin != null && savedPin.isNotEmpty && savedPin == pin;
+  }
+
+  Future<List<String>> getAdultLiveCategoryIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_keyAdultCategoryIds) ?? <String>[];
+  }
+
+  Future<void> setAdultLiveCategoryIds(Iterable<String> ids) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_keyAdultCategoryIds, ids.toSet().toList());
   }
 
   Future<List<String>> getBlockedCategories(String type) async {

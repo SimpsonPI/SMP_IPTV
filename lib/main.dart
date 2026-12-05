@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:iptv_player/features/auth/screens/login_screen.dart';
 import 'package:media_kit/media_kit.dart';
+// Import da sua nova tela de abertura
+import 'package:iptv_player/features/splash/splash_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,38 +17,36 @@ class IPTVPlayerApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'SMP IPTV',
-      // TEMA PERSONALIZADO (Laranja e Tons Claros)
+      // TEMA GLOBAL DARK COM LARANJA
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.orange,
-          brightness: Brightness.light,
+          seedColor: Colors.deepOrange,
+          brightness: Brightness.dark,
         ),
-        scaffoldBackgroundColor: const Color(
-          0xFFFFF9F4,
-        ), // Fundo bege/laranja super claro
+        scaffoldBackgroundColor: const Color(0xFF121212),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
+          backgroundColor: Color(0xFF1E1E1E),
           elevation: 0,
           centerTitle: true,
           iconTheme: IconThemeData(color: Colors.deepOrange),
           titleTextStyle: TextStyle(
-            color: Colors.deepOrange,
+            color: Colors.white,
             fontSize: 22,
             fontWeight: FontWeight.bold,
           ),
         ),
         cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 2,
-          shadowColor: Colors.orange.withOpacity(0.2),
+          color: const Color(0xFF1E1E1E),
+          elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: Colors.orange.withOpacity(0.1), width: 1),
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Colors.white12, width: 1),
           ),
         ),
       ),
-      home: const HomeScreen(),
+      // AQUI ESTÁ A MÁGICA: Aponta para a SplashScreen em vez do Login direto
+      home: const SplashScreen(),
     );
   }
 }

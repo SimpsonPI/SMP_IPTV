@@ -1,225 +1,212 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../data/epg_repository.dart';
-import '../../player/screens/player_screen.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 class EpgScreen extends StatefulWidget {
-  const EpgScreen({super.key});
+  final String server;
+  final String username;
+  final String password;
+  const EpgScreen(
+      {super.key,
+      required this.server,
+      required this.username,
+      required this.password});
   @override
   State<EpgScreen> createState() => _EpgScreenState();
 }
 
 class _EpgScreenState extends State<EpgScreen> {
-  final epgRepo = EpgRepository();
-  List<Map<String, dynamic>> categories = [];
-  List<Map<String, dynamic>> channels = [];
-  bool loadingCats = true;
-  bool loadingEpg = false;
-  String selectedCategory = '';
+  List<dynamic> channels = [];
+  bool loading = true;
+  final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
+  final Color orangeColor = Colors.deepOrange;
+
+  // A MESMA LISTA NEGRA DA TV AO VIVO
+  final List<String> adultKeywords = [
+    'adulto',
+    'xxx',
+    'porn',
+    'sex',
+    'sexy',
+    '18+',
+    '18 ',
+    'erotic',
+    'brazzers',
+    'playboy',
+    'hot',
+    'for man',
+    'redtraffic',
+    'anal',
+    'ass',
+    'blowjob',
+    'blonde',
+    'brunette',
+    'milf',
+    'hentai',
+    'gay'
+  ];
 
   @override
   void initState() {
     super.initState();
-    _loadCategories();
+    _loadChannels();
   }
 
-  Future<void> _loadCategories() async {
-    final cats = await epgRepo.getCategories();
-    if (!mounted) return;
-    setState(() {
-      categories = cats;
-      loadingCats = false;
-    });
-    if (categories.isNotEmpty) {
-      _selectCategory(categories[0]['category_id'].toString());
-    }
+  bool _isAdultContent(String text) {
+    final lower = text.toLowerCase();
+    return adultKeywords.any((keyword) => lower.contains(keyword));
   }
 
-  Future<void> _selectCategory(String id) async {
-    setState(() {
-      selectedCategory = id;
-      channels = []; // Limpa a lista
-      loadingEpg = true; // Mostra o loading
-    });
+  Future<void> _loadChannels() async {
+    try {
+      final res = await http.get(
+          Uri.parse(
+              '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams'),
+          headers: headers);
 
-    final chans = await epgRepo.getChannelsByCategory(id);
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body) as List;
 
-    // Prepara a lista vazia primeiro com os canais
-    final List<Map<String, dynamic>> initialChans = chans
-        .map(
-          (c) => {
-            'channel': c,
-            'currentShow': 'Carregando...',
-            'nextShow': '...',
-            'currentTime': '',
-          },
-        )
-        .toList();
+        // FILTRO DE SEGURANÇA AQUI
+        List<dynamic> safeChannels = data.where((c) {
+          bool isAdultFlag = c['is_adult']?.toString() == '1';
+          bool isAdultName = _isAdultContent(c['name'].toString());
+          return !isAdultFlag && !isAdultName;
+        }).toList();
 
-    if (!mounted) return;
-    setState(() {
-      channels = initialChans;
-      loadingEpg = false; // Tira o loading geral
-    });
+        // Limita aos primeiros 30 canais seguros para não travar o carregamento do EPG
+        List<dynamic> limit = safeChannels.take(30).toList();
 
-    // Agora busca os EPGs em background (sequencial para não bloquear o servidor)
-    for (int i = 0; i < chans.length; i++) {
-      final channel = chans[i];
-      final epgList = await epgRepo.getShortEpg(
-        channel['stream_id'].toString(),
-      );
+        for (var ch in limit) {
+          final epgRes = await http.get(
+              Uri.parse(
+                  '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_simple_data_table&stream_id=${ch['stream_id']}'),
+              headers: headers);
 
-      String currentShow = 'Sem informação';
-      String nextShow = 'Sem informação';
-      String currentTime = '';
+          if (epgRes.statusCode == 200) {
+            final epgData = json.decode(epgRes.body);
+            List listings = epgData['epg_listings'] ?? [];
+            ch['epg'] = listings.map((e) {
+              String t = e['title'] ?? '';
+              try {
+                t = utf8.decode(base64.decode(t));
+              } catch (_) {}
 
-      if (epgList.isNotEmpty) {
-        currentShow = epgList[0]['title'];
-        String startStr = epgList[0]['start'] ?? '';
-        String endStr = epgList[0]['end'] ?? '';
-        if (startStr.contains(' ')) {
-          try {
-            currentTime =
-                '${startStr.split(' ')[1].substring(0, 5)} - ${endStr.split(' ')[1].substring(0, 5)}';
-          } catch (_) {}
+              String time = '00:00';
+              if (e['start'].toString().contains(' '))
+                time = e['start'].toString().split(' ')[1].substring(0, 5);
+
+              return {'title': t, 'time': time};
+            }).toList();
+          } else {
+            ch['epg'] = [];
+          }
         }
-        if (epgList.length > 1) nextShow = epgList[1]['title'];
-      }
-
-      // Atualiza APENAS este canal na tela, sem recarregar a lista inteira
-      if (mounted) {
         setState(() {
-          channels[i] = {
-            'channel': channel,
-            'currentShow': currentShow,
-            'nextShow': nextShow,
-            'currentTime': currentTime,
-          };
+          channels = limit;
+          loading = false;
         });
       }
+    } catch (e) {
+      if (mounted) setState(() => loading = false);
     }
-  }
-
-  void _playChannel(Map<String, dynamic> channel) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PlayerScreen(
-          channelName: channel['name'] ?? '',
-          server: prefs.getString('url') ?? '',
-          username: prefs.getString('username') ?? '',
-          password: prefs.getString('password') ?? '',
-          streamId: channel['stream_id'].toString(),
-        ),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Guia de Programação (EPG)')),
-      body: loadingCats
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                if (categories.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: DropdownButtonFormField<String>(
-                      initialValue: selectedCategory.isEmpty
-                          ? null
-                          : selectedCategory,
-                      decoration: const InputDecoration(
-                        labelText: 'Filtrar por Categoria',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: categories
-                          .map(
-                            (c) => DropdownMenuItem<String>(
-                              value: c['category_id'].toString(),
-                              child: Text(c['category_name'] ?? ''),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null && val != selectedCategory)
-                          _selectCategory(val);
-                      },
-                    ),
-                  ),
+      backgroundColor: const Color(0xFF121212),
+      appBar: AppBar(
+          backgroundColor: const Color(0xFF1E1E1E),
+          iconTheme: IconThemeData(color: orangeColor),
+          title: const Text('GUIA DE PROGRAMAÇÃO',
+              style: TextStyle(color: Colors.white))),
+      body: loading
+          ? Center(child: CircularProgressIndicator(color: orangeColor))
+          : ListView.builder(
+              itemCount: channels.length,
+              itemBuilder: (ctx, i) {
+                final ch = channels[i];
+                final List epgList = ch['epg'] ?? [];
 
-                Expanded(
-                  child: loadingEpg
-                      ? const Center(child: CircularProgressIndicator())
-                      : channels.isEmpty
-                      ? const Center(child: Text('Nenhum canal encontrado.'))
-                      : ListView.builder(
-                          itemCount: channels.length,
-                          itemBuilder: (ctx, i) {
-                            final item = channels[i];
-                            final ch = item['channel'];
-                            final isLoaded =
-                                item['currentShow'] != 'Carregando...';
-
-                            return Card(
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
-                              child: ListTile(
-                                onTap: () => _playChannel(ch),
-                                leading: Image.network(
-                                  ch['stream_icon'] ?? '',
-                                  width: 50,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) =>
-                                      const Icon(Icons.live_tv),
-                                ),
-                                title: Text(
-                                  ch['name'] ?? '',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'Agora: ${item['currentShow']} ${item['currentTime'].isNotEmpty ? "(${item['currentTime']})" : ""}',
-                                      style: TextStyle(
-                                        color: isLoaded
-                                            ? Colors.green
-                                            : Colors.grey,
-                                        fontWeight: FontWeight.w600,
-                                        fontStyle: isLoaded
-                                            ? FontStyle.normal
-                                            : FontStyle.italic,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    if (isLoaded)
-                                      Text(
-                                        'A seguir: ${item['nextShow']}',
-                                        style: TextStyle(
-                                          color: Colors.grey[400],
-                                          fontSize: 13,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
+                return Container(
+                  decoration: const BoxDecoration(
+                      border:
+                          Border(bottom: BorderSide(color: Colors.white12))),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // COLUNA FIXA DO CANAL
+                      Container(
+                        width: 160,
+                        padding: const EdgeInsets.all(8),
+                        child: Column(
+                          children: [
+                            Image.network(ch['stream_icon'] ?? '',
+                                height: 40,
+                                errorBuilder: (_, __, ___) =>
+                                    const Icon(Icons.tv, color: Colors.grey)),
+                            const SizedBox(height: 4),
+                            Text(ch['name'] ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 11)),
+                          ],
                         ),
-                ),
-              ],
+                      ),
+                      // ÁREA DE PROGRAMAÇÃO ROLÁVEL
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: epgList.isEmpty
+                                ? [
+                                    const Padding(
+                                        padding: EdgeInsets.all(16),
+                                        child: Text('Sem EPG',
+                                            style:
+                                                TextStyle(color: Colors.grey)))
+                                  ]
+                                : epgList.map((epg) {
+                                    return Container(
+                                      width: 130,
+                                      margin: const EdgeInsets.all(4),
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                          color: const Color(0xFF1E1E1E),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          border: Border.all(
+                                              color: orangeColor
+                                                  .withOpacity(0.3))),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(epg['time'],
+                                              style: TextStyle(
+                                                  color: orangeColor,
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.bold)),
+                                          const SizedBox(height: 4),
+                                          Text(epg['title'],
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12)),
+                                        ],
+                                      ),
+                                    );
+                                  }).toList(),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
     );
   }
