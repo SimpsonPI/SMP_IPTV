@@ -23,7 +23,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
   final Color orange = Colors.deepOrange;
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
 
-  // CACHE EM MEMÓRIA
   static final Map<String, List<dynamic>> _cache = {};
   static bool _categoriesLoaded = false;
 
@@ -64,7 +63,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
         headers: headers);
     if (res.statusCode == 200) {
       final data = json.decode(res.body);
-      _cache[catId] = data; // Salva no cache
+      _cache[catId] = data;
       setState(() {
         movies = data;
         loading = false;
@@ -159,67 +158,129 @@ class _MoviesScreenState extends State<MoviesScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
       appBar: AppBar(
-          backgroundColor: const Color(0xFF1E1E1E),
-          iconTheme: IconThemeData(color: orange),
-          title: const Text('FILMES', style: TextStyle(color: Colors.white))),
-      body: loading
-          ? Center(child: CircularProgressIndicator(color: orange))
-          : Row(
-              children: [
-                Container(
-                  width: 180,
-                  color: const Color(0xFF1E1E1E),
-                  child: ListView.builder(
-                    itemCount: categories.length,
-                    itemBuilder: (ctx, i) => ListTile(
-                        title: Text(categories[i]['category_name'],
-                            style: const TextStyle(color: Colors.white70)),
-                        onTap: () => _loadMovies(
-                            categories[i]['category_id'].toString())),
-                  ),
+        backgroundColor: const Color(0xFF1E1E1E),
+        iconTheme: IconThemeData(color: orange),
+        title: const Text('FILMES', style: TextStyle(color: Colors.white)),
+        actions: [
+          // No Mobile, um botão para abrir as categorias
+          LayoutBuilder(builder: (context, constraints) {
+            if (constraints.maxWidth < 800) {
+              return IconButton(
+                icon: const Icon(Icons.category, color: Colors.deepOrange),
+                onPressed: () => _showCategoriesDrawer(context),
+              );
+            }
+            return const SizedBox.shrink();
+          }),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isMobile = constraints.maxWidth < 800;
+          return isMobile ? _buildMobileLayout() : _buildDesktopLayout();
+        },
+      ),
+    );
+  }
+
+  // Layout para celular (sem a barra lateral, usando o Drawer)
+  Widget _buildMobileLayout() {
+    if (loading) {
+      return Center(child: CircularProgressIndicator(color: orange));
+    }
+    if (movies.isEmpty) {
+      return const Center(
+          child: Text('Selecione uma categoria no menu superior.',
+              style: TextStyle(color: Colors.grey)));
+    }
+    return _buildMoviesGrid(); // O GridView ocupa toda a tela
+  }
+
+  // Layout para desktop (com barra lateral)
+  Widget _buildDesktopLayout() {
+    if (loading) {
+      return Center(child: CircularProgressIndicator(color: orange));
+    }
+    return Row(
+      children: [
+        Container(
+          width: 180,
+          color: const Color(0xFF1E1E1E),
+          child: ListView.builder(
+            itemCount: categories.length,
+            itemBuilder: (ctx, i) => ListTile(
+                title: Text(categories[i]['category_name'],
+                    style: const TextStyle(color: Colors.white70)),
+                onTap: () =>
+                    _loadMovies(categories[i]['category_id'].toString())),
+          ),
+        ),
+        Expanded(
+          child: movies.isEmpty
+              ? const Center(
+                  child: Text('Selecione uma categoria',
+                      style: TextStyle(color: Colors.grey)))
+              : _buildMoviesGrid(),
+        ),
+      ],
+    );
+  }
+
+  // O GridView reutilizado por ambos os layouts
+  Widget _buildMoviesGrid() {
+    return GridView.builder(
+      padding: const EdgeInsets.all(12),
+      cacheExtent: 500,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 160, childAspectRatio: 0.6),
+      itemCount: movies.length,
+      itemBuilder: (ctx, i) {
+        final m = movies[i];
+        return InkWell(
+          onTap: () => _showInfo(m),
+          child: Column(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(m['stream_icon'] ?? '',
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.movie, color: Colors.grey)),
                 ),
-                Expanded(
-                  child: movies.isEmpty
-                      ? const Center(
-                          child: Text('Selecione uma categoria',
-                              style: TextStyle(color: Colors.grey)))
-                      : GridView.builder(
-                          padding: const EdgeInsets.all(16),
-                          // Otimização de renderização
-                          cacheExtent: 500,
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 140,
-                                  childAspectRatio: 0.65),
-                          itemCount: movies.length,
-                          itemBuilder: (ctx, i) {
-                            final m = movies[i];
-                            return InkWell(
-                              onTap: () => _showInfo(m),
-                              child: Column(
-                                children: [
-                                  Expanded(
-                                    child: Image.network(m['stream_icon'] ?? '',
-                                        fit: BoxFit.cover,
-                                        cacheWidth: 140, // ECONOMIA DE MEMÓRIA
-                                        errorBuilder: (_, __, ___) =>
-                                            const Icon(Icons.movie,
-                                                color: Colors.grey)),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(m['name'] ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          color: Colors.white, fontSize: 12)),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 8),
+              Text(m['name'] ?? '',
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // Drawer de categorias para o mobile
+  void _showCategoriesDrawer(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E1E),
+      builder: (ctx) => ListView.builder(
+        itemCount: categories.length,
+        itemBuilder: (ctx, i) => ListTile(
+            title: Text(categories[i]['category_name'],
+                style: const TextStyle(color: Colors.white70)),
+            onTap: () {
+              Navigator.pop(ctx); // fecha o bottom sheet
+              _loadMovies(categories[i]['category_id'].toString());
+            }),
+      ),
     );
   }
 }

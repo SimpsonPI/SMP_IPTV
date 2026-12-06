@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
+import '../../../services/xtream_service.dart';
 
 class EpgScreen extends StatefulWidget {
   final String server;
@@ -18,10 +17,9 @@ class EpgScreen extends StatefulWidget {
 class _EpgScreenState extends State<EpgScreen> {
   List<dynamic> channels = [];
   bool loading = true;
-  final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
   final Color orangeColor = Colors.deepOrange;
 
-  // A MESMA LISTA NEGRA DA TV AO VIVO
+  // Lista negra (mesma da TV ao vivo)
   final List<String> adultKeywords = [
     'adulto',
     'xxx',
@@ -59,57 +57,63 @@ class _EpgScreenState extends State<EpgScreen> {
 
   Future<void> _loadChannels() async {
     try {
-      final res = await http.get(
-          Uri.parse(
-              '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams'),
-          headers: headers);
+      // 🔹 Busca canais via XtreamService (já com headers)
+      final allChannels = await XtreamService.getLiveStreams(
+        server: widget.server,
+        username: widget.username,
+        password: widget.password,
+        categoryId: '', // vazio = todos
+      );
 
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body) as List;
+      // Filtra conteúdo adulto
+      List<dynamic> safeChannels = allChannels.where((c) {
+        final isAdultFlag = c['is_adult']?.toString() == '1';
+        final isAdultName = _isAdultContent(c['name'].toString());
+        return !isAdultFlag && !isAdultName;
+      }).toList();
 
-        // FILTRO DE SEGURANÇA AQUI
-        List<dynamic> safeChannels = data.where((c) {
-          bool isAdultFlag = c['is_adult']?.toString() == '1';
-          bool isAdultName = _isAdultContent(c['name'].toString());
-          return !isAdultFlag && !isAdultName;
-        }).toList();
+      // Limita para não travar (60 canais)
+      List<dynamic> limit = safeChannels.take(60).toList();
 
-        // Limita aos primeiros 30 canais seguros para não travar o carregamento do EPG
-        List<dynamic> limit = safeChannels.take(30).toList();
+      // Busca EPG de cada canal
+      for (var ch in limit) {
+        ch['epg'] = await _fetchEpgForChannel(ch['stream_id'].toString());
+      }
 
-        for (var ch in limit) {
-          final epgRes = await http.get(
-              Uri.parse(
-                  '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_simple_data_table&stream_id=${ch['stream_id']}'),
-              headers: headers);
-
-          if (epgRes.statusCode == 200) {
-            final epgData = json.decode(epgRes.body);
-            List listings = epgData['epg_listings'] ?? [];
-            ch['epg'] = listings.map((e) {
-              String t = e['title'] ?? '';
-              try {
-                t = utf8.decode(base64.decode(t));
-              } catch (_) {}
-
-              String time = '00:00';
-              if (e['start'].toString().contains(' '))
-                time = e['start'].toString().split(' ')[1].substring(0, 5);
-
-              return {'title': t, 'time': time};
-            }).toList();
-          } else {
-            ch['epg'] = [];
-          }
-        }
+      if (mounted) {
         setState(() {
           channels = limit;
           loading = false;
         });
       }
     } catch (e) {
+      print('Erro ao carregar canais do EPG: $e');
       if (mounted) setState(() => loading = false);
     }
+  }
+
+  // 🔹 Busca EPG de um canal usando o XtreamService (centralizado)
+  Future<List<Map<String, dynamic>>> _fetchEpgForChannel(
+      String streamId) async {
+    final listings = await XtreamService.getEpg(
+      server: widget.server,
+      username: widget.username,
+      password: widget.password,
+      streamId: streamId,
+    );
+
+    return listings.whereType<Map>().map((e) {
+      final title = XtreamService.decodeEpgTitle(e['title']?.toString() ?? '');
+      String time = '00:00';
+      final startStr = e['start']?.toString() ?? '';
+      if (startStr.contains(' ')) {
+        final parts = startStr.split(' ');
+        if (parts.length > 1 && parts[1].length >= 5) {
+          time = parts[1].substring(0, 5);
+        }
+      }
+      return <String, dynamic>{'title': title, 'time': time};
+    }).toList();
   }
 
   @override
