@@ -3,19 +3,17 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-import '../../../core/storage/parental_control_service.dart';
+import 'package:iptv_player/features/player/screens/player_screen.dart';
 
 class LiveTvScreen extends StatefulWidget {
   final String server;
   final String username;
   final String password;
-
   const LiveTvScreen(
       {super.key,
       required this.server,
       required this.username,
       required this.password});
-
   @override
   State<LiveTvScreen> createState() => _LiveTvScreenState();
 }
@@ -25,19 +23,12 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   List<dynamic> channels = [];
   List<dynamic> filteredChannels = [];
   List<dynamic> epgData = [];
-
-  String selectedCategoryId = '';
+  String selectedCategoryId = 'all';
   Map<String, dynamic>? selectedChannel;
-  String searchQuery = '';
-
   bool loadingCategories = true;
   bool loadingChannels = false;
   bool loadingEpg = false;
-  String epgMessage = '';
-
-  final ParentalControlService _parental = ParentalControlService();
-  final Set<String> _adultCategoryIds = {};
-  static const String _adultCategoryId = '__adult__';
+  final TextEditingController _searchController = TextEditingController();
 
   late final Player player = Player();
   late final VideoController controller = VideoController(player);
@@ -46,29 +37,29 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   final Color panelColor = const Color(0xFF1E1E1E);
   final Color orangeColor = Colors.deepOrange;
 
-  // Lista de termos adultos (mantida igual)
-  static const List<String> _adultTerms = [
+  final List<String> adultKeywords = [
+    'adulto',
     'xxx',
     'porn',
-    'porno',
-    'adult',
-    'adulto',
     'sex',
     'sexy',
-    'erotic',
     '18+',
-    'playboy',
+    '18 ',
+    'erotic',
     'brazzers',
+    'playboy',
+    'hot',
+    'for man',
+    'redtraffic',
+    'anal',
+    'ass',
+    'blowjob',
+    'blonde',
+    'brunette',
+    'milf',
     'hentai',
-    'private',
-    'onlyfans',
-    'vivid'
+    'gay'
   ];
-
-  bool _isAdultContent(String text) {
-    final normalized = text.toLowerCase();
-    return _adultTerms.any((term) => normalized.contains(term));
-  }
 
   @override
   void initState() {
@@ -82,67 +73,54 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     super.dispose();
   }
 
+  bool _isAdultContent(String text) =>
+      adultKeywords.any((k) => text.toLowerCase().contains(k));
+
   Future<void> _loadCategories() async {
-    try {
-      final uri = Uri.parse('${widget.server}/player_api.php')
-          .replace(queryParameters: {
-        'username': widget.username,
-        'password': widget.password,
-        'action': 'get_live_categories'
-      });
-      final res = await http.get(uri, headers: {'User-Agent': 'Mozilla/5.0'});
-      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    final res = await http.get(Uri.parse(
+        '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_categories'));
+    if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
-      final all = data.cast<Map<String, dynamic>>();
-
-      final safeCats = all
-          .where((c) => !_isAdultContent('${c['category_name'] ?? ''}'))
+      List<dynamic> safeCats = data
+          .where((cat) => !_isAdultContent(cat['category_name'].toString()))
           .toList();
-
-      if (!mounted) return;
       setState(() {
         categories = [
-          {'category_id': 'all', 'category_name': 'Todos os Canais'},
-          ...safeCats,
-          {
-            'category_id': _adultCategoryId,
-            'category_name': '🔞 Canais Adultos'
-          }
+          {'category_id': 'all', 'category_name': 'Todos'},
+          ...safeCats
         ];
         loadingCategories = false;
       });
       _selectCategory('all');
-    } catch (_) {
-      if (mounted) setState(() => loadingCategories = false);
     }
   }
 
   Future<void> _selectCategory(String catId) async {
-    final adultMode = catId == _adultCategoryId;
-    if (adultMode && !await _requestAdultPin()) return;
-
     setState(() {
       selectedCategoryId = catId;
       loadingChannels = true;
       channels = [];
       filteredChannels = [];
-      searchQuery = '';
+      _searchController.clear();
     });
-
     String urlStr =
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams';
-    if (!adultMode && catId != 'all') urlStr += '&category_id=$catId';
-
+    if (catId != 'all') urlStr += '&category_id=$catId';
     final res = await http.get(Uri.parse(urlStr));
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
-      final List<dynamic> safeChannels = data.where((raw) {
-        final c = raw as Map;
-        return adultMode
-            ? _isAdultContent(c['name'].toString())
-            : !_isAdultContent(c['name'].toString());
-      }).toList();
-
+      List<dynamic> safeChannels = data
+          .where((c) =>
+              c['is_adult']?.toString() != '1' &&
+              !_isAdultContent(c['name'].toString()))
+          .toList();
+      safeChannels.sort((a, b) {
+        final nA = a['name'].toString().toLowerCase();
+        final nB = b['name'].toString().toLowerCase();
+        if (nA.contains('globo') && !nB.contains('globo')) return -1;
+        if (!nA.contains('globo') && nB.contains('globo')) return 1;
+        return nA.compareTo(nB);
+      });
       setState(() {
         channels = safeChannels;
         filteredChannels = safeChannels;
@@ -151,125 +129,77 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     }
   }
 
-  void _searchChannel(String query) {
+  void _filterChannels(String q) {
     setState(() {
-      searchQuery = query;
-      filteredChannels = channels
-          .where((c) =>
-              c['name'].toString().toLowerCase().contains(query.toLowerCase()))
-          .toList();
+      filteredChannels = q.isEmpty
+          ? channels
+          : channels
+              .where((c) =>
+                  c['name'].toString().toLowerCase().contains(q.toLowerCase()))
+              .toList();
     });
   }
 
   Future<void> _selectChannel(Map<String, dynamic> channel) async {
+    // Se for celular, abre o player em tela cheia. Se for PC, abre na coluna direita.
+    final isMobile = MediaQuery.of(context).size.width < 800;
+
+    if (isMobile) {
+      Navigator.push(
+          context,
+          MaterialPageRoute(
+              builder: (_) => PlayerScreen(
+                  channelName: channel['name'] ?? '',
+                  server: widget.server,
+                  username: widget.username,
+                  password: widget.password,
+                  streamId: channel['stream_id'].toString())));
+      return;
+    }
+
     setState(() {
       selectedChannel = channel;
       loadingEpg = true;
       epgData = [];
-      epgMessage = 'Buscando EPG...';
     });
+    player.open(Media(
+        '${widget.server}/live/${widget.username}/${widget.password}/${channel['stream_id']}.ts'));
 
-    final streamUrl =
-        '${widget.server}/live/${widget.username}/${widget.password}/${channel['stream_id']}.ts';
-    player.open(Media(streamUrl));
-
-    final epgUrl = Uri.parse(
-        '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_simple_data_table&stream_id=${channel['stream_id']}');
-    try {
-      final res =
-          await http.get(epgUrl, headers: {'User-Agent': 'Mozilla/5.0'});
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-        List listings = data['epg_listings'] ?? [];
-        List parsedEpg = listings.map((item) {
-          String title = item['title'] ?? '';
-          try {
-            title = utf8.decode(base64.decode(base64.normalize(title)));
-          } catch (_) {}
-          String time = (item['start'] ?? '').toString().contains(' ')
-              ? item['start'].toString().split(' ')[1].substring(0, 5)
-              : '';
-          return {'title': title, 'start': time};
-        }).toList();
-        if (mounted)
-          setState(() {
-            epgData = parsedEpg;
-            loadingEpg = false;
-          });
-      } else {
-        if (mounted)
-          setState(() {
-            epgMessage = 'EPG não disponível.';
-            loadingEpg = false;
-          });
-      }
-    } catch (_) {
+    final res = await http.get(
+        Uri.parse(
+            '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_short_epg&stream_id=${channel['stream_id']}'),
+        headers: {'User-Agent': 'Mozilla/5.0'});
+    if (res.statusCode == 200) {
+      List listings = json.decode(res.body)['epg_listings'] ?? [];
+      List parsed = listings.map((i) {
+        String t = i['title'] ?? '';
+        try {
+          t = utf8.decode(base64.decode(t));
+        } catch (_) {}
+        return {'title': t, 'start': i['start'] ?? ''};
+      }).toList();
       if (mounted)
         setState(() {
-          epgMessage = 'Erro de conexão.';
+          epgData = parsed;
           loadingEpg = false;
         });
+    } else {
+      if (mounted) setState(() => loadingEpg = false);
     }
-  }
-
-  Future<bool> _requestAdultPin() async {
-    // Lógica de PIN mantida igual ao seu código original
-    return true; // Placeholder para simplificar
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: panelColor,
-        title: Text(selectedCategoryId == 'all'
-            ? 'TV AO VIVO'
-            : categories.firstWhere(
-                (c) => c['category_id'] == selectedCategoryId,
-                orElse: () => {'category_name': 'TV'})['category_name']),
-      ),
-      drawer: _buildCategoryDrawer(), // Gaveta lateral com categorias
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          return constraints.maxWidth < 800
-              ? _buildMobileLayout()
-              : _buildDesktopLayout();
-        },
-      ),
-    );
-  }
+    final isMobile = MediaQuery.of(context).size.width < 800;
 
-  Widget _buildCategoryDrawer() {
-    return Drawer(
-      backgroundColor: panelColor,
-      child: ListView.builder(
-        itemCount: categories.length,
-        itemBuilder: (context, index) {
-          final cat = categories[index];
-          final isSelected = selectedCategoryId == cat['category_id'];
-          return ListTile(
-            title: Text(cat['category_name'],
-                style:
-                    TextStyle(color: isSelected ? orangeColor : Colors.white)),
-            selected: isSelected,
-            onTap: () {
-              Navigator.pop(context); // Fecha a gaveta
-              _selectCategory(cat['category_id'].toString());
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildMobileLayout() {
-    return Column(
+    // LISTA DE CANAIS (Usada no mobile e no desktop)
+    Widget channelList = Column(
       children: [
-        // Barra de Pesquisa
         Padding(
           padding: const EdgeInsets.all(8.0),
           child: TextField(
+            controller: _searchController,
+            onChanged: _filterChannels,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
               hintText: 'Pesquisar canal...',
@@ -281,50 +211,184 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                   borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide.none),
             ),
-            onChanged: _searchChannel,
           ),
         ),
-        // Player
-        if (selectedChannel != null)
-          Container(
-            height: 200,
-            width: double.infinity,
-            color: Colors.black,
-            child: Video(controller: controller),
-          ),
-        // Lista de Canais (Agora ocupa o resto da tela)
         Expanded(
           child: loadingChannels
-              ? const Center(
-                  child: CircularProgressIndicator(color: Colors.deepOrange))
+              ? Center(child: CircularProgressIndicator(color: orangeColor))
               : ListView.builder(
                   itemCount: filteredChannels.length,
-                  itemBuilder: (context, index) {
-                    final ch = filteredChannels[index];
+                  itemBuilder: (ctx, i) {
+                    final ch = filteredChannels[i];
+                    final isSelected =
+                        selectedChannel?['stream_id'] == ch['stream_id'];
                     return ListTile(
-                      leading: SizedBox(
+                      leading: Image.network(ch['stream_icon'] ?? '',
                           width: 40,
-                          child: ch['stream_icon'] != ''
-                              ? Image.network(ch['stream_icon'],
-                                  errorBuilder: (_, __, ___) =>
-                                      const Icon(Icons.tv))
-                              : const Icon(Icons.tv)),
+                          errorBuilder: (_, __, ___) =>
+                              const Icon(Icons.tv, color: Colors.grey)),
                       title: Text(ch['name'] ?? '',
-                          style: const TextStyle(color: Colors.white)),
+                          style: TextStyle(
+                              color: isSelected ? orangeColor : Colors.white,
+                              fontSize: 13)),
                       onTap: () => _selectChannel(ch),
+                      selected: isSelected,
+                      selectedTileColor: orangeColor.withOpacity(0.1),
                     );
                   },
                 ),
         ),
       ],
     );
-  }
 
-  Widget _buildDesktopLayout() {
-    // Mantenha o layout de 3 colunas que você já tinha.
-    // Para não perder tempo, copie o layout desktop antigo aqui.
-    // Se precisar, eu te passo ele inteiro de novo.
-    return const Center(
-        child: Text('Layout Desktop', style: TextStyle(color: Colors.white)));
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        backgroundColor: panelColor,
+        iconTheme: const IconThemeData(color: Colors.deepOrange),
+        title: const Text('TV AO VIVO',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      ),
+      drawer: isMobile
+          ? Drawer(
+              backgroundColor: panelColor,
+              child: loadingCategories
+                  ? Center(child: CircularProgressIndicator(color: orangeColor))
+                  : ListView.builder(
+                      itemCount: categories.length,
+                      itemBuilder: (ctx, i) {
+                        final cat = categories[i];
+                        final isSel = selectedCategoryId == cat['category_id'];
+                        return ListTile(
+                          title: Text(cat['category_name'] ?? '',
+                              style: TextStyle(
+                                  color:
+                                      isSel ? orangeColor : Colors.grey[400])),
+                          selected: isSel,
+                          selectedTileColor: orangeColor.withOpacity(0.15),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            _selectCategory(cat['category_id'].toString());
+                          },
+                        );
+                      },
+                    ),
+            )
+          : null,
+      body: isMobile
+          ? channelList
+          : Row(
+              children: [
+                Container(
+                    width: 220,
+                    color: panelColor,
+                    child: loadingCategories
+                        ? Center(
+                            child:
+                                CircularProgressIndicator(color: orangeColor))
+                        : ListView.builder(
+                            itemCount: categories.length,
+                            itemBuilder: (ctx, i) {
+                              final cat = categories[i];
+                              final isSel =
+                                  selectedCategoryId == cat['category_id'];
+                              return ListTile(
+                                  title: Text(cat['category_name'] ?? '',
+                                      style: TextStyle(
+                                          color: isSel
+                                              ? orangeColor
+                                              : Colors.grey[400])),
+                                  selected: isSel,
+                                  selectedTileColor:
+                                      orangeColor.withOpacity(0.15),
+                                  onTap: () => _selectCategory(
+                                      cat['category_id'].toString()));
+                            },
+                          )),
+                Container(
+                    width: 350,
+                    decoration: const BoxDecoration(
+                        border: Border(
+                            left: BorderSide(color: Colors.black),
+                            right: BorderSide(color: Colors.black))),
+                    child: channelList),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Expanded(
+                          flex: 5,
+                          child: Container(
+                              color: Colors.black,
+                              child: selectedChannel == null
+                                  ? const Center(
+                                      child: Text('Selecione um canal',
+                                          style: TextStyle(color: Colors.grey)))
+                                  : Video(controller: controller))),
+                      Expanded(
+                          flex: 4,
+                          child: Container(
+                              color: panelColor,
+                              padding: const EdgeInsets.all(20),
+                              child: selectedChannel == null
+                                  ? const Center(
+                                      child: Text('Nenhum canal selecionado.',
+                                          style: TextStyle(color: Colors.grey)))
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(selectedChannel!['name'] ?? '',
+                                            style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.bold)),
+                                        const SizedBox(height: 20),
+                                        Text('Programação',
+                                            style: TextStyle(
+                                                color: orangeColor,
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.bold)),
+                                        const SizedBox(height: 10),
+                                        Expanded(
+                                            child: loadingEpg
+                                                ? Center(
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                            color: orangeColor))
+                                                : epgData.isEmpty
+                                                    ? const Center(
+                                                        child: Text('Sem EPG.',
+                                                            style: TextStyle(
+                                                                color: Colors
+                                                                    .grey)))
+                                                    : ListView.builder(
+                                                        itemCount:
+                                                            epgData.length,
+                                                        itemBuilder: (ctx, i) => ListTile(
+                                                            title: Text(
+                                                                epgData[i]
+                                                                    ['title'],
+                                                                style: const TextStyle(
+                                                                    color: Colors
+                                                                        .white)),
+                                                            subtitle: Text(
+                                                                epgData[i]['start']
+                                                                    .toString()
+                                                                    .split(' ')
+                                                                    .last
+                                                                    .substring(
+                                                                        0, 5),
+                                                                style: TextStyle(
+                                                                    color:
+                                                                        orangeColor))),
+                                                      )),
+                                      ],
+                                    ))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
   }
 }
