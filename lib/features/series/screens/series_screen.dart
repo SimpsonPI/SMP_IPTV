@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:ui';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
+import 'package:iptv_player/core/storage/parental_control_service.dart';
 
 class SeriesScreen extends StatefulWidget {
   final String server;
@@ -17,293 +19,611 @@ class SeriesScreen extends StatefulWidget {
 }
 
 class _SeriesScreenState extends State<SeriesScreen> {
+  static List<dynamic> _cacheCategories = [];
+  static Map<String, List<dynamic>> _cacheSeries = {};
+
   List<dynamic> categories = [];
   List<dynamic> seriesList = [];
   List<dynamic> filteredSeries = [];
   bool loading = true;
   String selectedCategoryId = 'all';
-  final TextEditingController _search = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+  final ParentalControlService _parental = ParentalControlService();
 
-  final Color bg = const Color(0xFF0F1115);
-  final Color panel = const Color(0xFF1E1E24);
-  final Color cyan = const Color(0xFF00D2FF);
+  final Color orange = Colors.deepOrange;
+  final Color bg = const Color(0xFF121212);
+  final Color panel = const Color(0xFF1E1E1E);
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
+  final List<String> adultKeywords = [
+    'adulto',
+    'xxx',
+    'porn',
+    'sex',
+    'sexy',
+    '18+',
+    '18 ',
+    'erotic',
+    'brazzers',
+    'playboy',
+    'hot',
+    'for man',
+    'redtraffic',
+    'anal',
+    'ass',
+    'blowjob',
+    'blonde',
+    'brunette',
+    'milf',
+    'hentai',
+    'gay'
+  ];
 
   @override
   void initState() {
     super.initState();
-    _loadCats();
+    _loadCategories();
   }
 
-  Future<void> _loadCats() async {
+  bool _isAdultContent(String text) =>
+      adultKeywords.any((keyword) => text.toLowerCase().contains(keyword));
+
+  Future<void> _loadCategories() async {
+    if (_cacheCategories.isNotEmpty) {
+      setState(() {
+        categories = _cacheCategories;
+        loading = false;
+      });
+      _loadSeries('all');
+      return;
+    }
+
     final res = await http.get(
         Uri.parse(
             '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_series_categories'),
         headers: headers);
     if (res.statusCode == 200) {
+      final data = json.decode(res.body) as List;
+      List<dynamic> safeCats = data
+          .where((cat) => !_isAdultContent(cat['category_name'].toString()))
+          .toList();
+      _cacheCategories = [
+        {'category_id': 'all', 'category_name': 'Todos'},
+        ...safeCats,
+        {'category_id': 'adultos', 'category_name': '🔞 Adultos'}
+      ];
       setState(() {
-        categories = json.decode(res.body);
+        categories = _cacheCategories;
+        loading = false;
       });
       _loadSeries('all');
     }
   }
 
   Future<void> _loadSeries(String catId) async {
+    if (catId == 'adultos') {
+      final allowed = await _pedirPin();
+      if (!allowed) return;
+    }
+
     setState(() {
       loading = true;
       selectedCategoryId = catId;
+      _searchController.clear();
     });
+
+    if (_cacheSeries.containsKey(catId)) {
+      setState(() {
+        seriesList = _cacheSeries[catId]!;
+        filteredSeries = seriesList;
+        loading = false;
+      });
+      return;
+    }
+
+    if (catId == 'adultos') {
+      final res = await http.get(
+          Uri.parse(
+              '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_series'),
+          headers: headers);
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body) as List;
+        List<dynamic> adultSeries =
+            data.where((s) => _isAdultContent(s['name'].toString())).toList();
+        _cacheSeries[catId] = adultSeries;
+        setState(() {
+          seriesList = adultSeries;
+          filteredSeries = adultSeries;
+          loading = false;
+        });
+      }
+      return;
+    }
+
     String url =
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_series';
     if (catId != 'all') url += '&category_id=$catId';
 
     final res = await http.get(Uri.parse(url), headers: headers);
     if (res.statusCode == 200) {
-      final data = json.decode(res.body);
+      final data = json.decode(res.body) as List;
+      List<dynamic> safeSeries =
+          data.where((s) => !_isAdultContent(s['name'].toString())).toList();
+      _cacheSeries[catId] = safeSeries;
       setState(() {
-        seriesList = data;
-        filteredSeries = data;
+        seriesList = safeSeries;
+        filteredSeries = safeSeries;
         loading = false;
       });
     }
   }
 
-  void _searchSeries(String q) {
+  void _filterSeries(String query) {
     setState(() {
-      filteredSeries = q.isEmpty
+      filteredSeries = query.isEmpty
           ? seriesList
           : seriesList
-              .where((s) =>
-                  s['name'].toString().toLowerCase().contains(q.toLowerCase()))
+              .where((s) => s['name']
+                  .toString()
+                  .toLowerCase()
+                  .contains(query.toLowerCase()))
               .toList();
     });
   }
 
-  Future<void> _showEpisodes(Map<String, dynamic> s) async {
+  Future<bool> _pedirPin() async {
+    final controller = TextEditingController();
+    final allowed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: panel,
+        title:
+            const Text('Área Restrita', style: TextStyle(color: Colors.white)),
+        content: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 4,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+                labelText: 'Digite o PIN',
+                labelStyle: TextStyle(color: Colors.deepOrange))),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child:
+                  const Text('Cancelar', style: TextStyle(color: Colors.grey))),
+          ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: orange),
+              onPressed: () async {
+                if (await _parental.checkPin(controller.text))
+                  Navigator.pop(ctx, true);
+                else {
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                      content: Text('PIN Incorreto!'),
+                      backgroundColor: Colors.red));
+                }
+              },
+              child: const Text('Entrar')),
+        ],
+      ),
+    );
+    return allowed ?? false;
+  }
+
+  Future<void> _showSeriesDetails(Map<String, dynamic> s) async {
     showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (_) => Center(child: CircularProgressIndicator(color: cyan)));
-
+        builder: (_) => const Center(
+            child: CircularProgressIndicator(color: Colors.deepOrange)));
     final res = await http.get(
         Uri.parse(
             '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_series_info&series_id=${s['series_id']}'),
         headers: headers);
+    final List<dynamic> suggestions = seriesList
+        .where((item) => item['series_id'] != s['series_id'])
+        .take(10)
+        .toList();
     Navigator.pop(context);
 
     if (res.statusCode != 200) return;
     final data = json.decode(res.body);
+
     final episodes = data['episodes'] as Map<String, dynamic>? ?? {};
+    String plot = data['info']?['plot'] ??
+        data['info']?['description'] ??
+        'Sinopse não disponível.';
+    String genre = data['info']?['genre'] != null
+        ? data['info']['genre'].toString().split(',').first
+        : 'Série';
+    String duration = data['info']?['duration'] != null
+        ? data['info']['duration'].toString()
+        : 'Temporadas';
     if (!mounted) return;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: panel,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.8,
-        builder: (_, controller) => ListView(
-          controller: controller,
-          children: [
-            // CABEÇALHO DA SÉRIE NO MODAL
-            Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.network(s['cover'] ?? '',
-                        width: 80,
-                        height: 120,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                            width: 80,
-                            height: 120,
-                            color: bg,
-                            child: const Icon(Icons.tv, color: Colors.grey))),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(s['name'] ?? '',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
-                        Text(s['plot'] ?? 'Sem sinopse disponível.',
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: Colors.grey, fontSize: 12)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(color: Colors.white12),
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => Scaffold(
+                  backgroundColor: bg,
+                  body: CustomScrollView(slivers: [
+                    SliverAppBar(
+                        expandedHeight: 450,
+                        pinned: true,
+                        backgroundColor: bg,
+                        iconTheme: const IconThemeData(color: Colors.white),
+                        flexibleSpace: FlexibleSpaceBar(
+                            background: Stack(fit: StackFit.expand, children: [
+                          Image.network(s['cover'] ?? '',
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  Container(color: panel)),
+                          BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                              child: const DecoratedBox(
+                                  decoration:
+                                      BoxDecoration(color: Colors.black54))),
+                          const DecoratedBox(
+                              decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                Colors.transparent,
+                                Color(0xFF121212)
+                              ],
+                                      stops: [
+                                0.4,
+                                1.0
+                              ]))),
+                          Positioned(
+                              bottom: 40,
+                              left: 20,
+                              right: 20,
+                              child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.network(s['cover'] ?? '',
+                                            width: 140,
+                                            fit: BoxFit.cover,
+                                            cacheWidth: 140)),
+                                    const SizedBox(width: 20),
+                                    Expanded(
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          Row(children: [
+                                            Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4),
+                                                decoration: BoxDecoration(
+                                                    color: Colors.deepOrange,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4)),
+                                                child: Text(duration,
+                                                    style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.bold))),
+                                            const SizedBox(width: 8),
+                                            Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4),
+                                                decoration: BoxDecoration(
+                                                    color: Colors.grey
+                                                        .withOpacity(0.3),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4)),
+                                                child: Text(genre,
+                                                    style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 12))),
+                                          ]),
+                                          const SizedBox(height: 12),
+                                          Text(s['name'] ?? '',
+                                              style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 32,
+                                                  fontWeight: FontWeight.bold),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis),
+                                          const SizedBox(height: 12),
+                                          Text(plot,
+                                              maxLines: 3,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  color: Colors.grey,
+                                                  fontSize: 14)),
+                                          const SizedBox(height: 20),
+                                          Row(children: [
+                                            ElevatedButton.icon(
+                                                style: ElevatedButton.styleFrom(
+                                                    backgroundColor:
+                                                        Colors.deepOrange,
+                                                    foregroundColor:
+                                                        Colors.white,
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                            horizontal: 24,
+                                                            vertical: 12),
+                                                    shape: RoundedRectangleBorder(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                                8))),
+                                                icon: const Icon(
+                                                    Icons.play_arrow),
+                                                label: const Text('Assistir',
+                                                    style: TextStyle(
+                                                        fontSize: 16)),
+                                                onPressed: () =>
+                                                    _mostrarEpisodios(
+                                                        context, episodes)),
+                                            const SizedBox(width: 12),
+                                            IconButton(
+                                                style: IconButton.styleFrom(
+                                                    backgroundColor: Colors.grey
+                                                        .withOpacity(0.3),
+                                                    padding:
+                                                        const EdgeInsets.all(
+                                                            12)),
+                                                icon: const Icon(
+                                                    Icons.favorite_border,
+                                                    color: Colors.white),
+                                                onPressed: () {}),
+                                          ])
+                                        ])),
+                                  ])),
+                        ]))),
+                    SliverToBoxAdapter(
+                        child: Padding(
+                            padding: const EdgeInsets.only(top: 20, bottom: 40),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: 20.0),
+                                      child: Text('Mais como este',
+                                          style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.bold))),
+                                  const SizedBox(height: 16),
+                                  SizedBox(
+                                      height: 220,
+                                      child: ListView.builder(
+                                          scrollDirection: Axis.horizontal,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12),
+                                          itemCount: suggestions.length,
+                                          itemBuilder: (ctx, i) {
+                                            final sug = suggestions[i];
+                                            return GestureDetector(
+                                                onTap: () =>
+                                                    _showSeriesDetails(sug),
+                                                child: Container(
+                                                    width: 140,
+                                                    margin: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 8),
+                                                    child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Expanded(
+                                                              child: ClipRRect(
+                                                                  borderRadius:
+                                                                      BorderRadius
+                                                                          .circular(
+                                                                              8),
+                                                                  child: Image.network(
+                                                                      sug['cover'] ??
+                                                                          '',
+                                                                      fit: BoxFit
+                                                                          .cover,
+                                                                      width: double
+                                                                          .infinity,
+                                                                      cacheWidth:
+                                                                          140,
+                                                                      errorBuilder: (_,
+                                                                              __,
+                                                                              ___) =>
+                                                                          Container(
+                                                                              color: panel,
+                                                                              child: const Icon(Icons.tv, color: Colors.grey))))),
+                                                          const SizedBox(
+                                                              height: 8),
+                                                          Text(
+                                                              sug['name'] ?? '',
+                                                              maxLines: 2,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: const TextStyle(
+                                                                  color: Colors
+                                                                      .white,
+                                                                  fontSize:
+                                                                      12)),
+                                                        ])));
+                                          })),
+                                ]))),
+                  ]),
+                )));
+  }
 
-            // LISTA DE TEMPORADAS E EPISÓDIOS
-            ...episodes.keys.map((season) {
-              final eps = episodes[season] as List;
-              return ExpansionTile(
-                title: Text('Temporada $season',
-                    style: TextStyle(color: cyan, fontWeight: FontWeight.bold)),
-                children: eps
-                    .map((ep) => ListTile(
-                          title: Text(ep['title'] ?? 'Episódio',
-                              style: const TextStyle(color: Colors.white)),
-                          subtitle: Text('EP ${ep['episode_num']}',
-                              style: const TextStyle(color: Colors.grey)),
-                          trailing: Icon(Icons.play_circle_fill, color: cyan),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            final ext = ep['container_extension'] ?? 'mp4';
-                            final url =
-                                '${widget.server}/series/${widget.username}/${widget.password}/${ep['id']}.$ext';
-                            Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                    builder: (_) => PlayerScreen(
-                                        channelName:
-                                            '${s['name']} - T$season EP${ep['episode_num']}',
-                                        server: widget.server,
-                                        username: widget.username,
-                                        password: widget.password,
-                                        streamId: ep['id'].toString(),
-                                        directUrl: url)));
-                          },
-                        ))
-                    .toList(),
-              );
-            }).toList(),
-          ],
-        ),
-      ),
-    );
+  void _mostrarEpisodios(BuildContext context, Map<String, dynamic> episodes) {
+    showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: panel,
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+        builder: (ctx) => DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.7,
+            builder: (_, controller) =>
+                ListView(controller: controller, children: [
+                  const Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: Text('Temporadas e Episódios',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold))),
+                  ...episodes.keys.map((season) {
+                    final eps = episodes[season] as List;
+                    return ExpansionTile(
+                        title: Text('Temporada $season',
+                            style: TextStyle(
+                                color: orange, fontWeight: FontWeight.bold)),
+                        children: eps
+                            .map((ep) => ListTile(
+                                  title: Text(ep['title'] ?? 'Episódio',
+                                      style:
+                                          const TextStyle(color: Colors.white)),
+                                  subtitle: Text('EP ${ep['episode_num']}',
+                                      style:
+                                          const TextStyle(color: Colors.grey)),
+                                  trailing: const Icon(Icons.play_circle_fill,
+                                      color: Colors.green),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    final ext =
+                                        ep['container_extension'] ?? 'mp4';
+                                    final url =
+                                        '${widget.server}/series/${widget.username}/${widget.password}/${ep['id']}.$ext';
+                                    Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                            builder: (_) => PlayerScreen(
+                                                channelName: ep['title'] ?? '',
+                                                server: widget.server,
+                                                username: widget.username,
+                                                password: widget.password,
+                                                streamId: ep['id'].toString(),
+                                                directUrl: url,
+                                                isLive: false)));
+                                  },
+                                ))
+                            .toList());
+                  }).toList(),
+                ])));
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.of(context).size.width < 800;
-
     return Scaffold(
       backgroundColor: bg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // TOPO: BARRA DE BUSCA
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _search,
-                      onChanged: _searchSeries,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText: 'Buscar em séries',
-                        hintStyle: const TextStyle(color: Colors.grey),
-                        prefixIcon:
-                            const Icon(Icons.search, color: Colors.grey),
-                        filled: true,
-                        fillColor: panel,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(30),
-                            borderSide: BorderSide.none),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton(
-                      icon: Icon(Icons.filter_list, color: cyan),
-                      onPressed: () {}),
-                ],
-              ),
-            ),
-
-            // CHIPS DE CATEGORIA
-            SizedBox(
-              height: 40,
-              child: ListView.builder(
+      body: Column(children: [
+        Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+                controller: _searchController,
+                onChanged: _filterSeries,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                    hintText: 'Buscar em séries...',
+                    hintStyle: const TextStyle(color: Colors.grey),
+                    prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                    filled: true,
+                    fillColor: panel,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(30),
+                        borderSide: BorderSide.none)))),
+        SizedBox(
+            height: 50,
+            child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: categories.length,
                 itemBuilder: (ctx, i) {
-                  final isSel =
-                      selectedCategoryId == categories[i]['category_id'];
+                  final cat = categories[i];
+                  bool isSelected =
+                      selectedCategoryId == cat['category_id'].toString();
                   return Padding(
-                    padding: const EdgeInsets.only(right: 8.0),
-                    child: ChoiceChip(
-                      label: Text(categories[i]['category_name']),
-                      selected: isSel,
-                      onSelected: (_) =>
-                          _loadSeries(categories[i]['category_id'].toString()),
-                      selectedColor: cyan,
-                      backgroundColor: panel,
-                      labelStyle:
-                          TextStyle(color: isSel ? Colors.black : Colors.white),
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // GRID DE SÉRIES
-            Expanded(
-              child: loading
-                  ? Center(child: CircularProgressIndicator(color: cyan))
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(16),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: isMobile ? 3 : 6,
-                          childAspectRatio: 0.55,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 16),
-                      itemCount: filteredSeries.length,
-                      itemBuilder: (ctx, i) {
-                        final s = filteredSeries[i];
-                        return InkWell(
-                          onTap: () => _showEpisodes(s),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Image.network(s['cover'] ?? '',
-                                      fit: BoxFit.cover,
-                                      width: double.infinity,
-                                      errorBuilder: (_, __, ___) => Container(
-                                          color: panel,
-                                          child: const Icon(Icons.tv,
-                                              color: Colors.grey))),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(s['name'] ?? '',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                          label: Text(cat['category_name'],
+                              style: TextStyle(
+                                  color:
+                                      isSelected ? Colors.white : Colors.grey,
+                                  fontSize: 12)),
+                          selected: isSelected,
+                          selectedColor: orange,
+                          backgroundColor: panel,
+                          showCheckmark: false,
+                          side: BorderSide(
+                              color: isSelected ? orange : Colors.white12),
+                          onSelected: (_) =>
+                              _loadSeries(cat['category_id'].toString())));
+                })),
+        const SizedBox(height: 8),
+        Expanded(
+            child: loading
+                ? Center(child: CircularProgressIndicator(color: orange))
+                : filteredSeries.isEmpty
+                    ? const Center(
+                        child: Text('Nenhuma série encontrada.',
+                            style: TextStyle(color: Colors.grey)))
+                    : GridView.builder(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 160,
+                                childAspectRatio: 0.60,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 16),
+                        itemCount: filteredSeries.length,
+                        itemBuilder: (ctx, i) {
+                          final s = filteredSeries[i];
+                          return InkWell(
+                              onTap: () => _showSeriesDetails(s),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                        child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            child: Image.network(
+                                                s['cover'] ?? '',
+                                                fit: BoxFit.cover,
+                                                width: double.infinity,
+                                                cacheWidth: 160,
+                                                errorBuilder: (_, __, ___) =>
+                                                    Container(
+                                                        color: panel,
+                                                        child: const Icon(
+                                                            Icons.tv,
+                                                            color: Colors
+                                                                .grey))))),
+                                    const SizedBox(height: 8),
+                                    Text(s['name'] ?? '',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold)),
+                                  ]));
+                        },
+                      )),
+      ]),
     );
   }
 }

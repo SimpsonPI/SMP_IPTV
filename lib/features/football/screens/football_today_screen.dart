@@ -1,18 +1,23 @@
 ﻿import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iptv_player/features/football/data/football_repository.dart';
-import 'package:iptv_player/features/football/data/models/match_model.dart';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 
 class FutebolHojeScreen extends StatefulWidget {
-  const FutebolHojeScreen({super.key});
+  final String server;
+  final String username;
+  final String password;
+  const FutebolHojeScreen(
+      {super.key,
+      required this.server,
+      required this.username,
+      required this.password});
   @override
   State<FutebolHojeScreen> createState() => _FutebolHojeScreenState();
 }
 
 class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
   final FootballRepository _repo = FootballRepository();
-  List<MatchModel> _matches = [];
+  Map<String, List<FootballMatch>> _matchesByGroup = {};
   bool _loading = true;
 
   @override
@@ -21,132 +26,114 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
     _loadMatches();
   }
 
-  Future<void> _loadMatches() async {
+  Future<void> _loadMatches({bool forceRefresh = false}) async {
     setState(() => _loading = true);
-    final matches = await _repo.fetchMatchesFromEpg();
+    final res = await _repo.fetchMatches();
     if (!mounted) return;
     setState(() {
-      _matches = matches;
+      _matchesByGroup = res;
       _loading = false;
     });
   }
 
-  Future<void> _assistir(String streamId, String title) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PlayerScreen(
-          channelName: title,
-          server: prefs.getString('url') ?? prefs.getString('server') ?? '',
-          username: prefs.getString('username') ?? '',
-          password: prefs.getString('password') ?? '',
-          streamId: streamId,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final Color bg = const Color(0xFF121212);
+    final Color panel = const Color(0xFF1E1E1E);
+    final Color orange = Colors.deepOrange;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E1E1E),
-        iconTheme: const IconThemeData(color: Colors.deepOrange),
-        title: const Text('JOGOS NO EPG',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        backgroundColor: panel,
+        iconTheme: IconThemeData(color: orange),
+        title:
+            const Text('FUTEBOL HOJE', style: TextStyle(color: Colors.white)),
         actions: [
           IconButton(
-              icon: const Icon(Icons.refresh),
-              onPressed: _loading ? null : _loadMatches)
+              icon: Icon(Icons.refresh, color: orange),
+              onPressed: _loading
+                  ? null
+                  : () {
+                      // Aqui, ao clicar em atualizar, forçamos o download do EPG novo
+                      _loadMatches(forceRefresh: true);
+                    }),
         ],
       ),
       body: _loading
-          ? const Center(
-              child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                  CircularProgressIndicator(color: Colors.deepOrange),
-                  SizedBox(height: 16),
-                  Text('Lendo EPG...', style: TextStyle(color: Colors.white70))
-                ]))
-          : _matches.isEmpty
+          ? Center(child: CircularProgressIndicator(color: orange))
+          : _matchesByGroup.isEmpty
               ? const Center(
-                  child: Text('Nenhum jogo encontrado no EPG.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70)))
-              : RefreshIndicator(
-                  onRefresh: _loadMatches,
-                  color: Colors.deepOrange,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _matches.length,
-                    itemBuilder: (context, index) {
-                      final match = _matches[index];
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 16),
-                        decoration: BoxDecoration(
-                            color: const Color(0xFF1E1E1E),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                                color: Colors.deepOrange.withOpacity(0.3))),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.all(16.0),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                      child: Text(match.title,
-                                          style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold))),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                        color:
-                                            Colors.deepOrange.withOpacity(0.2),
-                                        borderRadius: BorderRadius.circular(4)),
-                                    child: Text(match.time,
-                                        style: const TextStyle(
-                                            color: Colors.deepOrange,
-                                            fontWeight: FontWeight.bold)),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Divider(color: Colors.white12, height: 1),
-                            Padding(
-                              padding: const EdgeInsets.all(12.0),
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: match.channels.map((ch) {
-                                  return ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                        backgroundColor: Colors.deepOrange,
-                                        foregroundColor: Colors.white),
-                                    icon: const Icon(Icons.play_arrow),
-                                    label: Text(ch['name']),
-                                    onPressed: () => _assistir(
-                                        ch['stream_id'].toString(),
-                                        match.title),
-                                  );
-                                }).toList(),
-                              ),
-                            ),
-                          ],
+                  child: Text('Nenhum jogo ao vivo no EPG agora.',
+                      style: TextStyle(color: Colors.grey)))
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _matchesByGroup.keys.length,
+                  itemBuilder: (ctx, i) {
+                    final groupName = _matchesByGroup.keys.elementAt(i);
+                    final matches = _matchesByGroup[groupName]!;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Text(groupName.toUpperCase(),
+                              style: TextStyle(
+                                  color: orange,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold)),
                         ),
-                      );
-                    },
-                  ),
+                        ...matches
+                            .map((m) => Card(
+                                  color: panel,
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8)),
+                                  child: ListTile(
+                                    leading: const Icon(Icons.sports_soccer,
+                                        color: Colors.green, size: 30),
+                                    title: Text(m.title,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 15)),
+                                    subtitle: Text(
+                                        '${m.channelName} • ${m.time}',
+                                        style: const TextStyle(
+                                            color: Colors.grey)),
+                                    trailing: ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: orange,
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(6)),
+                                      ),
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => PlayerScreen(
+                                              channelName: m.channelName,
+                                              server: widget.server,
+                                              username: widget.username,
+                                              password: widget.password,
+                                              streamId: m.streamId,
+                                              isLive: true,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      child: const Text('Assistir'),
+                                    ),
+                                  ),
+                                ))
+                            .toList(),
+                        const SizedBox(height: 16),
+                      ],
+                    );
+                  },
                 ),
     );
   }

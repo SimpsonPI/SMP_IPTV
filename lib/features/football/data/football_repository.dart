@@ -1,147 +1,126 @@
-﻿import 'dart:convert';
+﻿import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:http/http.dart' as http;
+import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:iptv_player/features/football/data/models/match_model.dart';
+
+class FootballMatch {
+  final String title;
+  final String time;
+  final String channelName;
+  final String channelId;
+  final String streamId;
+  final String groupName;
+  final bool isLive;
+
+  FootballMatch({
+    required this.title,
+    required this.time,
+    required this.channelName,
+    required this.channelId,
+    required this.streamId,
+    required this.groupName,
+    required this.isLive,
+  });
+}
 
 class FootballRepository {
-  String _normalize(String text) {
-    var str = text.toLowerCase();
-    const withDia = 'ÀÁÂÃÄÅàáâãäåÒÓÔÕÖØòóôõöøÈÉÊËèéêëÇçÌÍÎÏìíîïÙÚÛÜùúûüÿÑñ';
-    const withoutDia = 'AAAAAAaaaaaaOOOOOOooooooEEEEeeeeCcIIIIiiiiUUUUuuuuyNn';
-    for (int i = 0; i < withDia.length; i++) {
-      str = str.replaceAll(withDia[i], withoutDia[i]);
-    }
-    return str.replaceAll(RegExp(r'[^a-z0-9 ]'), '');
-  }
+  final EpgXmlRepository _epgRepo = EpgXmlRepository();
+  final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
 
-  final List<String> adultKeywords = [
-    'adulto',
-    'xxx',
-    'porn',
-    'sex',
-    'sexy',
-    '18+',
-    '18 ',
-    'erotic',
-    'brazzers',
-    'playboy',
-    'hot',
-    'for man',
-    'redtraffic',
-    'anal',
-    'ass',
-    'blowjob',
-    'blonde',
-    'brunette',
-    'milf',
-    'hentai',
-    'gay'
-  ];
-
-  bool _isAdultContent(String text) {
-    final lower = text.toLowerCase();
-    return adultKeywords.any((keyword) => lower.contains(keyword));
-  }
-
-  Future<Map<String, String>> _getCredentials() async {
+  Future<Map<String, List<FootballMatch>>> fetchMatches() async {
     final prefs = await SharedPreferences.getInstance();
-    String url = prefs.getString('url') ?? prefs.getString('server') ?? '';
-    if (url.endsWith('/')) url = url.substring(0, url.length - 1);
-    return {
-      'url': url,
-      'username': prefs.getString('username') ?? '',
-      'password': prefs.getString('password') ?? ''
-    };
-  }
+    String server = prefs.getString('url') ?? prefs.getString('server') ?? '';
+    final username = prefs.getString('username') ?? '';
+    final password = prefs.getString('password') ?? '';
 
-  Future<List<MatchModel>> fetchMatchesFromEpg() async {
-    try {
-      final creds = await _getCredentials();
-      if (creds['url']!.isEmpty) return [];
+    if (server.endsWith('/')) server = server.substring(0, server.length - 1);
 
-      final catRes = await http.get(Uri.parse(
-          '${creds['url']}/player_api.php?username=${creds['username']}&password=${creds['password']}&action=get_live_categories'));
-      if (catRes.statusCode != 200) return [];
+    await _epgRepo.loadEpg();
 
-      final categories = json.decode(catRes.body) as List;
-      final sportCategories = categories.where((c) {
-        final name = _normalize(c['category_name'].toString());
-        return name.contains('sport') ||
-            name.contains('esporte') ||
-            name.contains('futebol') ||
-            name.contains('premiere') ||
-            name.contains('espn') ||
-            name.contains('caze') ||
-            name.contains('combate');
-      }).toList();
+    final catRes = await http.get(
+        Uri.parse(
+            '$server/player_api.php?username=$username&password=$password&action=get_live_categories'),
+        headers: headers);
+    final cats = json.decode(catRes.body) as List;
+    Map<String, String> catMap = {};
+    for (var c in cats) {
+      catMap[c['category_id'].toString()] = c['category_name'].toString();
+    }
 
-      if (sportCategories.isEmpty) return [];
+    final chRes = await http.get(
+        Uri.parse(
+            '$server/player_api.php?username=$username&password=$password&action=get_live_streams'),
+        headers: headers);
+    final channels = json.decode(chRes.body) as List;
 
-      final List<dynamic> sportChannels = [];
-      for (var cat in sportCategories) {
-        final chRes = await http.get(Uri.parse(
-            '${creds['url']}/player_api.php?username=${creds['username']}&password=${creds['password']}&action=get_live_streams&category_id=${cat['category_id']}'));
-        if (chRes.statusCode == 200)
-          sportChannels.addAll(json.decode(chRes.body));
-      }
+    Map<String, List<FootballMatch>> matchesByGroup = {};
 
-      final Map<String, MatchModel> matchMap = {};
+    for (var ch in channels) {
+      final channelName = ch['name']?.toString() ?? '';
+      final categoryId = ch['category_id']?.toString() ?? '';
 
-      for (var i = 0; i < sportChannels.length; i += 15) {
-        final batch = sportChannels.skip(i).take(15).toList();
-        await Future.wait(batch.map((channel) async {
-          if (_isAdultContent(channel['name'].toString())) return;
+      // Ignora canais que obviamente não são de esporte
+      if (channelName.toLowerCase().contains('adulto')) continue;
 
-          final epgRes = await http.get(
-              Uri.parse(
-                  '${creds['url']}/player_api.php?username=${creds['username']}&password=${creds['password']}&action=get_short_epg&stream_id=${channel['stream_id']}&limit=2'),
-              headers: {'User-Agent': 'Mozilla/5.0'});
+      final program = _epgRepo.getCurrentProgram(
+        epgChannelId: ch['epg_channel_id']?.toString(),
+        channelName: channelName,
+      );
 
-          if (epgRes.statusCode == 200) {
-            final data = json.decode(epgRes.body);
-            List listings = data['epg_listings'] ?? [];
+      if (program != null) {
+        String title = program.title;
+        final titleLower = title.toLowerCase();
 
-            if (listings.isNotEmpty) {
-              String title = listings[0]['title'] ?? '';
-              try {
-                title = utf8.decode(base64.decode(title));
-              } catch (_) {}
-              final titleLower = title.toLowerCase();
+        // Verifica se é jogo
+        bool isMatch = titleLower.contains(' x ') ||
+            titleLower.contains(' vs ') ||
+            titleLower.contains(' x') ||
+            titleLower.contains('futebol:');
 
-              bool isMatch = titleLower.contains(' x ') ||
-                  titleLower.contains(' vs ') ||
-                  titleLower.contains(' x') ||
-                  titleLower.contains('x ') ||
-                  titleLower.contains('futebol:') ||
-                  titleLower.contains('futebol ');
+        if (isMatch) {
+          // Limpeza do título (ex: "Bologna x Roma - Campeonato Italiano : Bologna x Roma" -> "Bologna x Roma")
+          if (title.contains(' - ')) {
+            title = title.split(' - ').first.trim();
+          } else if (title.contains(':')) {
+            title = title.split(':').first.trim();
+          }
 
-              if (isMatch &&
-                  !titleLower.contains('jornal') &&
-                  !titleLower.contains('debate')) {
-                String time = '00:00';
-                if (listings[0]['start'].toString().contains(' '))
-                  time = listings[0]['start']
-                      .toString()
-                      .split(' ')[1]
-                      .substring(0, 5);
+          // Tenta descobrir o nome do Campeonato a partir do título original
+          String groupName = catMap[categoryId] ?? 'Outros Esportes';
 
-                if (matchMap.containsKey(title)) {
-                  matchMap[title]!.channels.add(channel);
-                } else {
-                  matchMap[title] =
-                      MatchModel(title: title, time: time, channels: [channel]);
-                }
-              }
+          // Se o título original tinha "Campeonato Italiano", usamos ele como agrupador
+          final originalTitleLower = program.title.toLowerCase();
+          if (originalTitleLower.contains('campeonato')) {
+            // Extrai o texto depois da palavra campeonato
+            final match = RegExp(r'campeonato[^:,-]*', caseSensitive: false)
+                .firstMatch(program.title);
+            if (match != null) {
+              groupName = match.group(0)!.trim().toUpperCase();
             }
           }
-        }));
-      }
 
-      final matches = matchMap.values.toList();
-      matches.sort((a, b) => a.time.compareTo(b.time));
-      return matches;
-    } catch (e) {
-      return [];
+          final match = FootballMatch(
+            title: title,
+            time: program.startFormatted,
+            channelName: channelName,
+            channelId: categoryId,
+            streamId: ch['stream_id'].toString(),
+            groupName: groupName,
+            isLive: true,
+          );
+
+          if (!matchesByGroup.containsKey(groupName))
+            matchesByGroup[groupName] = [];
+
+          // Evita duplicar o mesmo jogo no mesmo canal (ex: [H265])
+          if (!matchesByGroup[groupName]!.any((m) =>
+              m.title == match.title && m.channelName == match.channelName)) {
+            matchesByGroup[groupName]!.add(match);
+          }
+        }
+      }
     }
+
+    return matchesByGroup;
   }
 }

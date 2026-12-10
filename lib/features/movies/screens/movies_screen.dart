@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:ui';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
+import 'package:iptv_player/core/storage/parental_control_service.dart';
 
 class MoviesScreen extends StatefulWidget {
   final String server;
@@ -17,261 +19,575 @@ class MoviesScreen extends StatefulWidget {
 }
 
 class _MoviesScreenState extends State<MoviesScreen> {
+  static List<dynamic> _cacheCategories = [];
+  static Map<String, List<dynamic>> _cacheMovies = {};
+
   List<dynamic> categories = [];
   List<dynamic> movies = [];
   List<dynamic> filteredMovies = [];
   bool loading = true;
   String selectedCategoryId = 'all';
-  final TextEditingController _search = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+  final ParentalControlService _parental = ParentalControlService();
 
-  final Color bg = const Color(0xFF0F1115);
-  final Color panel = const Color(0xFF1E1E24);
-  final Color cyan = const Color(0xFF00D2FF);
+  final Color orange = Colors.deepOrange;
+  final Color bg = const Color(0xFF121212);
+  final Color panel = const Color(0xFF1E1E1E);
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
+  final List<String> adultKeywords = [
+    'adulto',
+    'xxx',
+    'porn',
+    'sex',
+    'sexy',
+    '18+',
+    '18 ',
+    'erotic',
+    'brazzers',
+    'playboy',
+    'hot',
+    'for man',
+    'redtraffic',
+    'anal',
+    'ass',
+    'blowjob',
+    'blonde',
+    'brunette',
+    'milf',
+    'hentai',
+    'gay'
+  ];
 
   @override
   void initState() {
     super.initState();
-    _loadCats();
+    _loadCategories();
   }
 
-  Future<void> _loadCats() async {
+  bool _isAdultContent(String text) =>
+      adultKeywords.any((keyword) => text.toLowerCase().contains(keyword));
+
+  Future<void> _loadCategories() async {
+    if (_cacheCategories.isNotEmpty) {
+      setState(() {
+        categories = _cacheCategories;
+        loading = false;
+      });
+      _loadMovies('all');
+      return;
+    }
+
     final res = await http.get(
         Uri.parse(
             '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_vod_categories'),
         headers: headers);
     if (res.statusCode == 200) {
+      final data = json.decode(res.body) as List;
+      List<dynamic> safeCats = data
+          .where((cat) => !_isAdultContent(cat['category_name'].toString()))
+          .toList();
+      _cacheCategories = [
+        {'category_id': 'all', 'category_name': 'Todos'},
+        ...safeCats,
+        {'category_id': 'adultos', 'category_name': '🔞 Adultos'}
+      ];
       setState(() {
-        categories = json.decode(res.body);
+        categories = _cacheCategories;
+        loading = false;
       });
       _loadMovies('all');
     }
   }
 
   Future<void> _loadMovies(String catId) async {
+    if (catId == 'adultos') {
+      final allowed = await _pedirPin();
+      if (!allowed) return;
+    }
+
     setState(() {
       loading = true;
       selectedCategoryId = catId;
+      _searchController.clear();
     });
+
+    if (_cacheMovies.containsKey(catId)) {
+      setState(() {
+        movies = _cacheMovies[catId]!;
+        filteredMovies = movies;
+        loading = false;
+      });
+      return;
+    }
+
+    if (catId == 'adultos') {
+      final res = await http.get(
+          Uri.parse(
+              '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_vod_streams'),
+          headers: headers);
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body) as List;
+        List<dynamic> adultMovies =
+            data.where((m) => _isAdultContent(m['name'].toString())).toList();
+        _cacheMovies[catId] = adultMovies;
+        setState(() {
+          movies = adultMovies;
+          filteredMovies = adultMovies;
+          loading = false;
+        });
+      }
+      return;
+    }
+
     String url =
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_vod_streams';
     if (catId != 'all') url += '&category_id=$catId';
 
     final res = await http.get(Uri.parse(url), headers: headers);
     if (res.statusCode == 200) {
-      final data = json.decode(res.body);
+      final data = json.decode(res.body) as List;
+      List<dynamic> safeMovies =
+          data.where((m) => !_isAdultContent(m['name'].toString())).toList();
+      _cacheMovies[catId] = safeMovies;
       setState(() {
-        movies = data;
-        filteredMovies = data;
+        movies = safeMovies;
+        filteredMovies = safeMovies;
         loading = false;
       });
     }
   }
 
-  void _searchMovies(String q) {
+  void _filterMovies(String query) {
     setState(() {
-      filteredMovies = q.isEmpty
+      filteredMovies = query.isEmpty
           ? movies
           : movies
-              .where((m) =>
-                  m['name'].toString().toLowerCase().contains(q.toLowerCase()))
+              .where((m) => m['name']
+                  .toString()
+                  .toLowerCase()
+                  .contains(query.toLowerCase()))
               .toList();
     });
   }
 
-  Future<void> _showInfo(Map<String, dynamic> m) async {
+  Future<bool> _pedirPin() async {
+    final controller = TextEditingController();
+    final allowed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: panel,
+        title:
+            const Text('Área Restrita', style: TextStyle(color: Colors.white)),
+        content: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 4,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+                labelText: 'Digite o PIN',
+                labelStyle: TextStyle(color: Colors.deepOrange))),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child:
+                  const Text('Cancelar', style: TextStyle(color: Colors.grey))),
+          ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: orange),
+              onPressed: () async {
+                if (await _parental.checkPin(controller.text))
+                  Navigator.pop(ctx, true);
+                else {
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                      content: Text('PIN Incorreto!'),
+                      backgroundColor: Colors.red));
+                }
+              },
+              child: const Text('Entrar')),
+        ],
+      ),
+    );
+    return allowed ?? false;
+  }
+
+  Future<void> _showMovieDetails(Map<String, dynamic> m) async {
     showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (_) => Center(child: CircularProgressIndicator(color: cyan)));
+        builder: (_) => const Center(
+            child: CircularProgressIndicator(color: Colors.deepOrange)));
     final res = await http.get(
         Uri.parse(
             '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_vod_info&vod_id=${m['stream_id']}'),
         headers: headers);
+    final List<dynamic> suggestions = movies
+        .where((item) => item['stream_id'] != m['stream_id'])
+        .take(10)
+        .toList();
     Navigator.pop(context);
 
-    String plot = 'Sem sinopse.';
-    if (res.statusCode == 200)
-      plot = json.decode(res.body)['info']?['plot'] ?? plot;
-
+    String plot = 'Sinopse não disponível.';
+    String duration = 'Filme';
+    String genre = 'Lançamento';
+    if (res.statusCode == 200) {
+      final data = json.decode(res.body);
+      plot = data['info']?['plot'] ?? data['info']?['description'] ?? plot;
+      if (data['info']?['duration'] != null)
+        duration = data['info']['duration'].toString();
+      if (data['info']?['genre'] != null)
+        genre = data['info']['genre'].toString().split(',').first;
+    }
     if (!mounted) return;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: panel,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-                child: Image.network(m['stream_icon'] ?? '',
-                    height: 200,
-                    errorBuilder: (_, __, ___) =>
-                        const Icon(Icons.movie, color: Colors.grey, size: 80))),
-            const SizedBox(height: 16),
-            Text(m['name'] ?? '',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            Text(plot,
-                style: const TextStyle(color: Colors.grey, fontSize: 14)),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: cyan, foregroundColor: Colors.black),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Assistir',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  final ext = m['container_extension'] ?? 'mp4';
-                  final url =
-                      '${widget.server}/movie/${widget.username}/${widget.password}/${m['stream_id']}.$ext';
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => PlayerScreen(
-                              channelName: m['name'],
-                              server: widget.server,
-                              username: widget.username,
-                              password: widget.password,
-                              streamId: m['stream_id'].toString(),
-                              directUrl: url)));
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => Scaffold(
+                  backgroundColor: bg,
+                  body: CustomScrollView(slivers: [
+                    SliverAppBar(
+                        expandedHeight: 450,
+                        pinned: true,
+                        backgroundColor: bg,
+                        iconTheme: const IconThemeData(color: Colors.white),
+                        flexibleSpace: FlexibleSpaceBar(
+                            background: Stack(fit: StackFit.expand, children: [
+                          Image.network(m['stream_icon'] ?? '',
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  Container(color: panel)),
+                          BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                              child: const DecoratedBox(
+                                  decoration:
+                                      BoxDecoration(color: Colors.black54))),
+                          const DecoratedBox(
+                              decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                Colors.transparent,
+                                Color(0xFF121212)
+                              ],
+                                      stops: [
+                                0.4,
+                                1.0
+                              ]))),
+                          Positioned(
+                              bottom: 40,
+                              left: 20,
+                              right: 20,
+                              child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.network(
+                                            m['stream_icon'] ?? '',
+                                            width: 140,
+                                            fit: BoxFit.cover,
+                                            cacheWidth: 140)),
+                                    const SizedBox(width: 20),
+                                    Expanded(
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                          Row(children: [
+                                            Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4),
+                                                decoration: BoxDecoration(
+                                                    color: Colors.deepOrange,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4)),
+                                                child: Text(duration,
+                                                    style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.bold))),
+                                            const SizedBox(width: 8),
+                                            Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 4),
+                                                decoration: BoxDecoration(
+                                                    color: Colors.grey
+                                                        .withOpacity(0.3),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            4)),
+                                                child: Text(genre,
+                                                    style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 12))),
+                                          ]),
+                                          const SizedBox(height: 12),
+                                          Text(m['name'] ?? '',
+                                              style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 32,
+                                                  fontWeight: FontWeight.bold),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis),
+                                          const SizedBox(height: 12),
+                                          Text(plot,
+                                              maxLines: 3,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  color: Colors.grey,
+                                                  fontSize: 14)),
+                                          const SizedBox(height: 20),
+                                          Row(children: [
+                                            ElevatedButton.icon(
+                                                style: ElevatedButton.styleFrom(
+                                                    backgroundColor:
+                                                        Colors.deepOrange,
+                                                    foregroundColor:
+                                                        Colors.white,
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 24,
+                                                        vertical: 12),
+                                                    shape:
+                                                        RoundedRectangleBorder(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        8))),
+                                                icon: const Icon(
+                                                    Icons.play_arrow),
+                                                label: const Text('Assistir',
+                                                    style: TextStyle(
+                                                        fontSize: 16)),
+                                                onPressed: () {
+                                                  Navigator.pop(context);
+                                                  final ext =
+                                                      m['container_extension'] ??
+                                                          'mp4';
+                                                  final url =
+                                                      '${widget.server}/movie/${widget.username}/${widget.password}/${m['stream_id']}.$ext';
+                                                  Navigator.push(
+                                                      context,
+                                                      MaterialPageRoute(
+                                                          builder: (_) => PlayerScreen(
+                                                              channelName:
+                                                                  m['name'],
+                                                              server:
+                                                                  widget.server,
+                                                              username: widget
+                                                                  .username,
+                                                              password: widget
+                                                                  .password,
+                                                              streamId:
+                                                                  m['stream_id']
+                                                                      .toString(),
+                                                              directUrl: url,
+                                                              isLive: false)));
+                                                }),
+                                            const SizedBox(width: 12),
+                                            IconButton(
+                                                style: IconButton.styleFrom(
+                                                    backgroundColor: Colors.grey
+                                                        .withOpacity(0.3),
+                                                    padding:
+                                                        const EdgeInsets.all(
+                                                            12)),
+                                                icon: const Icon(
+                                                    Icons.favorite_border,
+                                                    color: Colors.white),
+                                                onPressed: () {}),
+                                          ])
+                                        ])),
+                                  ])),
+                        ]))),
+                    SliverToBoxAdapter(
+                        child: Padding(
+                            padding: const EdgeInsets.only(top: 20, bottom: 40),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: 20.0),
+                                      child: Text('Mais como este',
+                                          style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.bold))),
+                                  const SizedBox(height: 16),
+                                  SizedBox(
+                                      height: 220,
+                                      child: ListView.builder(
+                                          scrollDirection: Axis.horizontal,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12),
+                                          itemCount: suggestions.length,
+                                          itemBuilder: (ctx, i) {
+                                            final sug = suggestions[i];
+                                            return GestureDetector(
+                                                onTap: () =>
+                                                    _showMovieDetails(sug),
+                                                child: Container(
+                                                    width: 140,
+                                                    margin: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 8),
+                                                    child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Expanded(
+                                                              child: ClipRRect(
+                                                                  borderRadius:
+                                                                      BorderRadius
+                                                                          .circular(
+                                                                              8),
+                                                                  child: Image.network(
+                                                                      sug['stream_icon'] ??
+                                                                          '',
+                                                                      fit: BoxFit
+                                                                          .cover,
+                                                                      width: double
+                                                                          .infinity,
+                                                                      cacheWidth:
+                                                                          140,
+                                                                      errorBuilder: (_,
+                                                                              __,
+                                                                              ___) =>
+                                                                          Container(
+                                                                              color: panel,
+                                                                              child: const Icon(Icons.movie, color: Colors.grey))))),
+                                                          const SizedBox(
+                                                              height: 8),
+                                                          Text(
+                                                              sug['name'] ?? '',
+                                                              maxLines: 2,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: const TextStyle(
+                                                                  color: Colors
+                                                                      .white,
+                                                                  fontSize:
+                                                                      12)),
+                                                        ])));
+                                          })),
+                                ]))),
+                  ]),
+                )));
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.of(context).size.width < 800;
-
     return Scaffold(
       backgroundColor: bg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // TOPO: BARRA DE BUSCA E FILTROS
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _search,
-                      onChanged: _searchMovies,
-                      style: const TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText: 'Buscar em filmes',
-                        hintStyle: const TextStyle(color: Colors.grey),
-                        prefixIcon:
-                            const Icon(Icons.search, color: Colors.grey),
-                        filled: true,
-                        fillColor: panel,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(30),
-                            borderSide: BorderSide.none),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton(
-                      icon: Icon(Icons.filter_list, color: cyan),
-                      onPressed: () {}),
-                ],
-              ),
-            ),
-
-            // CHIPS DE CATEGORIA
-            SizedBox(
-              height: 40,
-              child: ListView.builder(
+      body: Column(children: [
+        Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+                controller: _searchController,
+                onChanged: _filterMovies,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                    hintText: 'Buscar em filmes...',
+                    hintStyle: const TextStyle(color: Colors.grey),
+                    prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                    filled: true,
+                    fillColor: panel,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(30),
+                        borderSide: BorderSide.none)))),
+        SizedBox(
+            height: 50,
+            child: ListView.builder(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: categories.length,
                 itemBuilder: (ctx, i) {
-                  final isSel =
-                      selectedCategoryId == categories[i]['category_id'];
+                  final cat = categories[i];
+                  bool isSelected =
+                      selectedCategoryId == cat['category_id'].toString();
                   return Padding(
-                    padding: const EdgeInsets.only(right: 8.0),
-                    child: ChoiceChip(
-                      label: Text(categories[i]['category_name']),
-                      selected: isSel,
-                      onSelected: (_) =>
-                          _loadMovies(categories[i]['category_id'].toString()),
-                      selectedColor: cyan,
-                      backgroundColor: panel,
-                      labelStyle:
-                          TextStyle(color: isSel ? Colors.black : Colors.white),
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // GRID DE FILMES
-            Expanded(
-              child: loading
-                  ? Center(child: CircularProgressIndicator(color: cyan))
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(16),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount:
-                              isMobile ? 3 : 6, // 3 colunas no mobile
-                          childAspectRatio:
-                              0.55, // Mais alto para caber a capa e o título
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 16),
-                      itemCount: filteredMovies.length,
-                      itemBuilder: (ctx, i) {
-                        final m = filteredMovies[i];
-                        return InkWell(
-                          onTap: () => _showInfo(m),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: Image.network(m['stream_icon'] ?? '',
-                                      fit: BoxFit.cover,
-                                      width: double.infinity,
-                                      errorBuilder: (_, __, ___) => Container(
-                                          color: panel,
-                                          child: const Icon(Icons.movie,
-                                              color: Colors.grey))),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(m['name'] ?? '',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                          label: Text(cat['category_name'],
+                              style: TextStyle(
+                                  color:
+                                      isSelected ? Colors.white : Colors.grey,
+                                  fontSize: 12)),
+                          selected: isSelected,
+                          selectedColor: orange,
+                          backgroundColor: panel,
+                          showCheckmark: false,
+                          side: BorderSide(
+                              color: isSelected ? orange : Colors.white12),
+                          onSelected: (_) =>
+                              _loadMovies(cat['category_id'].toString())));
+                })),
+        const SizedBox(height: 8),
+        Expanded(
+            child: loading
+                ? Center(child: CircularProgressIndicator(color: orange))
+                : filteredMovies.isEmpty
+                    ? const Center(
+                        child: Text('Nenhum filme encontrado.',
+                            style: TextStyle(color: Colors.grey)))
+                    : GridView.builder(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: 160,
+                                childAspectRatio: 0.60,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 16),
+                        itemCount: filteredMovies.length,
+                        itemBuilder: (ctx, i) {
+                          final m = filteredMovies[i];
+                          return InkWell(
+                              onTap: () => _showMovieDetails(m),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                        child: ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            child: Image.network(
+                                                m['stream_icon'] ?? '',
+                                                fit: BoxFit.cover,
+                                                width: double.infinity,
+                                                cacheWidth: 160,
+                                                errorBuilder: (_, __, ___) =>
+                                                    Container(
+                                                        color: panel,
+                                                        child: const Icon(
+                                                            Icons.movie,
+                                                            color: Colors
+                                                                .grey))))),
+                                    const SizedBox(height: 8),
+                                    Text(m['name'] ?? '',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold)),
+                                  ]));
+                        },
+                      )),
+      ]),
     );
   }
 }
