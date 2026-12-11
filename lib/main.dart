@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:media_kit/media_kit.dart';
-// Import da sua nova tela de abertura
 import 'package:iptv_player/features/splash/splash_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load(fileName: ".env");
+  print("CHAVE CARREGADA: ${dotenv.env['GEMINI_API_KEY']}");
   MediaKit.ensureInitialized();
   runApp(const IPTVPlayerApp());
 }
@@ -17,7 +19,6 @@ class IPTVPlayerApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'SMP IPTV',
-      // TEMA GLOBAL DARK COM LARANJA
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
@@ -45,7 +46,6 @@ class IPTVPlayerApp extends StatelessWidget {
           ),
         ),
       ),
-      // AQUI ESTÁ A MÁGICA: Aponta para a SplashScreen em vez do Login direto
       home: const SplashScreen(),
     );
   }

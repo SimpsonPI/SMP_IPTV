@@ -5,12 +5,12 @@ import 'package:iptv_player/features/series/screens/series_screen.dart';
 import 'package:iptv_player/features/epg/screens/epg_screen.dart';
 import 'package:iptv_player/features/settings/screens/settings_screen.dart';
 import 'package:iptv_player/features/football/screens/football_today_screen.dart';
+import 'package:iptv_player/features/ai/ai_assistant_screen.dart';
 
 class MainLayoutScreen extends StatefulWidget {
   final String server;
   final String username;
   final String password;
-
   const MainLayoutScreen(
       {super.key,
       required this.server,
@@ -46,7 +46,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
           FutebolHojeScreen(
               server: widget.server,
               username: widget.username,
-              password: widget.password), // <-- FUTEBOL AQUI
+              password: widget.password),
           EpgScreen(
               server: widget.server,
               username: widget.username,
@@ -56,6 +56,14 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
               username: widget.username,
               password: widget.password),
         ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: Colors.deepOrange,
+        onPressed: () {
+          Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const AiAssistantScreen()));
+        },
+        child: const Icon(Icons.auto_awesome, color: Colors.white),
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
@@ -69,8 +77,9 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
           currentIndex: _currentIndex,
           selectedItemColor: Colors.deepOrange,
           unselectedItemColor: Colors.grey,
-          selectedFontSize: 11,
-          unselectedFontSize: 11,
+          selectedFontSize: 10, // FONTE MENOR PARA CABER NO CELULAR
+          unselectedFontSize: 10,
+          iconSize: 22, // ÍCONES LEVEMENTE MENORES
           onTap: (index) {
             setState(() {
               _currentIndex = index;
@@ -83,8 +92,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
             BottomNavigationBarItem(
                 icon: Icon(Icons.video_library), label: 'Séries'),
             BottomNavigationBarItem(
-                icon: Icon(Icons.sports_soccer),
-                label: 'Futebol'), // <-- NOVO ITEM
+                icon: Icon(Icons.sports_soccer), label: 'Futebol'),
             BottomNavigationBarItem(
                 icon: Icon(Icons.calendar_today), label: 'Guia'),
             BottomNavigationBarItem(

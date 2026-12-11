@@ -17,18 +17,11 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-
-    // Configura a animação de brilho (pulsar)
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
-
-    _glowAnimation = Tween<double>(begin: 10.0, end: 40.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-
-    // Depois de 3 segundos, verifica o login e redireciona
+    _controller =
+        AnimationController(vsync: this, duration: const Duration(seconds: 2))
+          ..repeat(reverse: true);
+    _glowAnimation = Tween<double>(begin: 10.0, end: 40.0)
+        .animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
     _navegar();
   }
 
@@ -49,81 +42,79 @@ class _SplashScreenState extends State<SplashScreen>
 
     if (server.isNotEmpty && username.isNotEmpty && password.isNotEmpty) {
       Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => MainLayoutScreen(
-              server: server, username: username, password: password),
-        ),
-      );
+          context,
+          MaterialPageRoute(
+              builder: (_) => MainLayoutScreen(
+                  server: server, username: username, password: password)));
     } else {
       Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              const SettingsScreen(server: '', username: '', password: ''),
-        ),
-      );
+          context,
+          MaterialPageRoute(
+              builder: (_) => const SettingsScreen(
+                  server: '', username: '', password: '')));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // PEGA O TAMANHO DA TELA DO CELULAR
+    final screenWidth = MediaQuery.of(context).size.width;
+    // CALCULA O TAMANHO DO TEXTO (15% DA LARGURA DA TELA)
+    final fontSize = screenWidth > 600 ? 64.0 : screenWidth * 0.16;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0A0A), // Fundo super escuro
+      backgroundColor: const Color(0xFF0A0A0A),
       body: Center(
-        child: AnimatedBuilder(
-          animation: _glowAnimation,
-          builder: (context, child) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // LOGO SMP IPTV COM EFEITO NEON
-                Container(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedBuilder(
+              animation: _glowAnimation,
+              builder: (context, child) {
+                return Container(
                   decoration: BoxDecoration(
                     boxShadow: [
                       BoxShadow(
                         color: Colors.deepOrange.withOpacity(0.8),
                         blurRadius: _glowAnimation.value,
-                        spreadRadius: _glowAnimation.value / 2,
+                        spreadRadius: _glowAnimation.value / 3,
                       ),
                     ],
                   ),
-                  child: const Text(
+                  child: Text(
                     'SMP IPTV',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 64,
+                      fontSize: fontSize, // TAMANHO RESPONSIVO
                       fontWeight: FontWeight.w900,
-                      color: Colors
-                          .white, // O texto em branco com o fundo laranja destaca o efeito
-                      letterSpacing: 4,
+                      color: Colors.white,
+                      letterSpacing: 2,
                     ),
                   ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // SUBTÍTULO EM PORTUGUÊS COM EFEITO DE DESVANECIMENTO
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.0, end: 1.0),
-                  duration: const Duration(seconds: 2),
-                  builder: (context, opacity, child) {
-                    return Opacity(
-                      opacity: opacity,
-                      child: const Text(
-                        'Sua programação em um só lugar',
-                        style: TextStyle(
-                          fontSize: 18,
-                          color: Colors.deepOrange,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            );
-          },
+                );
+              },
+            ),
+            const SizedBox(height: 20),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.0, end: 1.0),
+              duration: const Duration(seconds: 2),
+              builder: (context, opacity, child) {
+                return Opacity(
+                  opacity: opacity,
+                  child: Text(
+                    'Sua programação em um só lugar',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: screenWidth * 0.045, // TAMBÉM RESPONSIVO
+                      color: Colors.deepOrange,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
