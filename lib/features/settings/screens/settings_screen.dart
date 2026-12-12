@@ -1,19 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:iptv_player/services/xtream_service.dart';
 import 'package:iptv_player/features/settings/screens/parental_control_screen.dart';
+import 'package:iptv_player/features/dashboard/screens/main_layout_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final String server;
   final String username;
   final String password;
-
   const SettingsScreen(
       {super.key,
       required this.server,
       required this.username,
       required this.password});
-
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -22,59 +20,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final serverController = TextEditingController();
   final userController = TextEditingController();
   final passwordController = TextEditingController();
+  final m3uController = TextEditingController();
+
+  String _loginType = 'xtream';
   final Color orange = Colors.deepOrange;
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    // Preenche os campos com os dados salvos, se existirem
-    serverController.text = widget.server;
-    userController.text = widget.username;
-    passwordController.text = widget.password;
+    _loadSettings();
   }
 
-  Future<void> _salvarLogin() async {
-    final server = serverController.text.trim();
-    final user = userController.text.trim();
-    final pass = passwordController.text.trim();
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _loginType = prefs.getString('login_type') ?? 'xtream';
+      serverController.text =
+          prefs.getString('server') ?? prefs.getString('url') ?? '';
+      userController.text = prefs.getString('username') ?? '';
+      passwordController.text = prefs.getString('password') ?? '';
+      m3uController.text = prefs.getString('m3u_url') ?? '';
+    });
+  }
 
-    if (server.isEmpty || user.isEmpty || pass.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Preencha todos os campos!'),
-            backgroundColor: Colors.red),
-      );
-      return;
-    }
-
+  Future<void> _salvar() async {
+    final prefs = await SharedPreferences.getInstance();
     setState(() => _isLoading = true);
 
-    final ok = await XtreamService.login(
-        server: server, username: user, password: pass);
-    if (!mounted) return;
+    await prefs.setString('login_type', _loginType);
 
-    if (ok) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('server', server);
-      await prefs.setString('url', server);
-      await prefs.setString('username', user);
-      await prefs.setString('password', pass);
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Login salvo com sucesso!'),
-            backgroundColor: Colors.green),
-      );
+    if (_loginType == 'm3u') {
+      await prefs.setString('m3u_url', m3uController.text.trim());
+      await prefs.remove('server');
+      await prefs.remove('url');
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Falha no login. Verifique os dados.'),
-            backgroundColor: Colors.red),
-      );
+      await prefs.setString('server', serverController.text.trim());
+      await prefs.setString('url', serverController.text.trim());
+      await prefs.setString('username', userController.text.trim());
+      await prefs.setString('password', passwordController.text.trim());
     }
+
+    if (!mounted) return;
     setState(() => _isLoading = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Configurações salvas!'), backgroundColor: Colors.green));
+
+    Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+            builder: (_) => MainLayoutScreen(
+                server: serverController.text,
+                username: userController.text,
+                password: passwordController.text)),
+        (route) => false);
   }
 
   @override
@@ -82,101 +82,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF121212),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1E1E1E),
-        iconTheme: IconThemeData(color: orange),
-        title: const Text('AJUSTES', style: TextStyle(color: Colors.white)),
-      ),
+          backgroundColor: const Color(0xFF1E1E1E),
+          iconTheme: IconThemeData(color: orange),
+          title: const Text('AJUSTES', style: TextStyle(color: Colors.white))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Dados de Acesso',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-
-          // CAMPO SERVIDOR
-          TextField(
-            controller: serverController,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              labelText: 'Servidor (URL)',
-              hintText: 'http://servidor.com:8080',
-              hintStyle: const TextStyle(color: Colors.grey),
-              labelStyle: TextStyle(color: orange),
-              filled: true,
-              fillColor: const Color(0xFF1E1E1E),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ChoiceChip(
+                label: const Text('Xtream Codes'),
+                selected: _loginType == 'xtream',
+                selectedColor: orange,
+                onSelected: (val) => setState(() => _loginType = 'xtream'),
+              ),
+              const SizedBox(width: 10),
+              ChoiceChip(
+                label: const Text('M3U Playlist'),
+                selected: _loginType == 'm3u',
+                selectedColor: orange,
+                onSelected: (val) => setState(() => _loginType = 'm3u'),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-
-          // CAMPO USUÁRIO
-          TextField(
-            controller: userController,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              labelText: 'Usuário',
-              labelStyle: TextStyle(color: orange),
-              filled: true,
-              fillColor: const Color(0xFF1E1E1E),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // CAMPO SENHA
-          TextField(
-            controller: passwordController,
-            obscureText: true,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              labelText: 'Senha',
-              labelStyle: TextStyle(color: orange),
-              filled: true,
-              fillColor: const Color(0xFF1E1E1E),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // BOTÃO DE SALVAR
+          const SizedBox(height: 24),
+          if (_loginType == 'xtream') ...[
+            TextField(
+                controller: serverController,
+                style: const TextStyle(color: Colors.white),
+                decoration:
+                    _inputDeco('Servidor (URL)', 'http://servidor.com')),
+            const SizedBox(height: 12),
+            TextField(
+                controller: userController,
+                style: const TextStyle(color: Colors.white),
+                decoration: _inputDeco('Usuário', '')),
+            const SizedBox(height: 12),
+            TextField(
+                controller: passwordController,
+                obscureText: true,
+                style: const TextStyle(color: Colors.white),
+                decoration: _inputDeco('Senha', '')),
+          ] else ...[
+            TextField(
+                controller: m3uController,
+                style: const TextStyle(color: Colors.white),
+                decoration:
+                    _inputDeco('Link M3U', 'http://servidor.com/get.php?...')),
+          ],
+          const SizedBox(height: 24),
           SizedBox(
             height: 50,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: orange,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-              onPressed: _isLoading ? null : _salvarLogin,
+                  backgroundColor: orange, foregroundColor: Colors.white),
+              onPressed: _isLoading ? null : _salvar,
               child: _isLoading
                   ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text('SALVAR / CONECTAR',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  : const Text('SALVAR E CONECTAR',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
             ),
           ),
-
           const SizedBox(height: 32),
           const Divider(color: Colors.white12),
           const SizedBox(height: 16),
-
-          // SEGURANÇA (CONTROLE DOS PAIS)
-          const Text('Segurança',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold)),
-          const SizedBox(height: 12),
           Card(
             color: const Color(0xFF1E1E1E),
             child: ListTile(
@@ -192,6 +162,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  InputDecoration _inputDeco(String label, String hint) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      hintStyle: const TextStyle(color: Colors.grey),
+      labelStyle: TextStyle(color: orange),
+      filled: true,
+      fillColor: const Color(0xFF1E1E1E),
+      border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
     );
   }
 }

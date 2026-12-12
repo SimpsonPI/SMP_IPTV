@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/storage/parental_control_service.dart';
+import 'package:iptv_player/core/storage/favorites_service.dart'; // IMPORT DOS FAVORITOS
 
 class SeriesScreen extends StatefulWidget {
   final String server;
@@ -25,6 +26,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
   List<dynamic> categories = [];
   List<dynamic> seriesList = [];
   List<dynamic> filteredSeries = [];
+  List<String> favoriteIds = []; // LISTA DE FAVORITOS
   bool loading = true;
   String selectedCategoryId = 'all';
   final TextEditingController _searchController = TextEditingController();
@@ -61,11 +63,22 @@ class _SeriesScreenState extends State<SeriesScreen> {
   @override
   void initState() {
     super.initState();
+    _loadFavorites();
     _loadCategories();
   }
 
   bool _isAdultContent(String text) =>
       adultKeywords.any((keyword) => text.toLowerCase().contains(keyword));
+
+  Future<void> _loadFavorites() async {
+    final favs = await FavoritesService.getFavorites('series');
+    if (mounted) setState(() => favoriteIds = favs);
+  }
+
+  Future<void> _toggleFavorite(String id) async {
+    await FavoritesService.toggleFavorite('series', id);
+    _loadFavorites();
+  }
 
   Future<void> _loadCategories() async {
     if (_cacheCategories.isNotEmpty) {
@@ -86,11 +99,17 @@ class _SeriesScreenState extends State<SeriesScreen> {
       List<dynamic> safeCats = data
           .where((cat) => !_isAdultContent(cat['category_name'].toString()))
           .toList();
+
       _cacheCategories = [
         {'category_id': 'all', 'category_name': 'Todos'},
+        {
+          'category_id': 'favorites',
+          'category_name': '⭐ Favoritos'
+        }, // ABA DE FAVORITOS
         ...safeCats,
         {'category_id': 'adultos', 'category_name': '🔞 Adultos'}
       ];
+
       setState(() {
         categories = _cacheCategories;
         loading = false;
@@ -110,6 +129,26 @@ class _SeriesScreenState extends State<SeriesScreen> {
       selectedCategoryId = catId;
       _searchController.clear();
     });
+
+    // SE FOR FAVORITOS, PEGA TODAS AS SÉRIES E FILTRA
+    if (catId == 'favorites') {
+      final res = await http.get(
+          Uri.parse(
+              '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_series'),
+          headers: headers);
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body) as List;
+        List<dynamic> favSeries = data
+            .where((s) => favoriteIds.contains(s['series_id'].toString()))
+            .toList();
+        setState(() {
+          seriesList = favSeries;
+          filteredSeries = favSeries;
+          loading = false;
+        });
+      }
+      return;
+    }
 
     if (_cacheSeries.containsKey(catId)) {
       setState(() {
@@ -243,6 +282,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
         : 'Temporadas';
     if (!mounted) return;
 
+    final isFav = favoriteIds.contains(s['series_id'].toString());
+
     Navigator.push(
         context,
         MaterialPageRoute(
@@ -371,6 +412,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                                     _mostrarEpisodios(
                                                         context, episodes)),
                                             const SizedBox(width: 12),
+                                            // BOTÃO DE FAVORITO NA TELA DE DETALHES
                                             IconButton(
                                                 style: IconButton.styleFrom(
                                                     backgroundColor: Colors.grey
@@ -378,10 +420,22 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                                     padding:
                                                         const EdgeInsets.all(
                                                             12)),
-                                                icon: const Icon(
-                                                    Icons.favorite_border,
-                                                    color: Colors.white),
-                                                onPressed: () {}),
+                                                icon: Icon(
+                                                    isFav
+                                                        ? Icons.favorite
+                                                        : Icons.favorite_border,
+                                                    color: isFav
+                                                        ? Colors.red
+                                                        : Colors.white,
+                                                    size: 28),
+                                                onPressed: () async {
+                                                  await _toggleFavorite(
+                                                      s['series_id']
+                                                          .toString());
+                                                  if (mounted) setState(() {});
+                                                  Navigator.pop(context);
+                                                  _showSeriesDetails(s);
+                                                }),
                                           ])
                                         ])),
                                   ])),

@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:screen_brightness/screen_brightness.dart';
 
 class PlayerScreen extends StatefulWidget {
   final String channelName;
@@ -11,6 +12,8 @@ class PlayerScreen extends StatefulWidget {
   final String streamId;
   final String? directUrl;
   final bool isLive;
+  final List<dynamic>? playlist;
+  final int? initialIndex;
 
   const PlayerScreen({
     super.key,
@@ -21,6 +24,8 @@ class PlayerScreen extends StatefulWidget {
     required this.streamId,
     this.directUrl,
     this.isLive = false,
+    this.playlist,
+    this.initialIndex,
   });
 
   @override
@@ -35,9 +40,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
   double _currentPosition = 0.0;
   Duration _duration = Duration.zero;
 
+  double _brightness = 0.5;
+  double _volume = 1.0;
+  bool _showVolumeIndicator = false;
+  bool _showBrightnessIndicator = false;
+  int _currentIndex = 0;
+
   @override
   void initState() {
     super.initState();
+    _currentIndex = widget.initialIndex ?? 0;
+    _iniciarPlayer();
+    _initBrightness();
+  }
+
+  Future<void> _initBrightness() async {
+    try {
+      _brightness = await ScreenBrightness().application;
+    } catch (e) {
+      debugPrint("Erro Brilho: $e");
+    }
+  }
+
+  void _iniciarPlayer() {
     final url = widget.directUrl ??
         '${widget.server}/live/${widget.username}/${widget.password}/${widget.streamId}.ts';
     player.open(Media(url));
@@ -51,52 +76,134 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  void _proximoCanal() {
+    if (widget.playlist == null || widget.playlist!.isEmpty) return;
+    if (_currentIndex < widget.playlist!.length - 1) {
+      setState(() => _currentIndex++);
+      final nextChannel = widget.playlist![_currentIndex];
+      final url =
+          '${widget.server}/live/${widget.username}/${widget.password}/${nextChannel['stream_id']}.ts';
+      player.open(Media(url));
+    }
+  }
+
+  void _canalAnterior() {
+    if (widget.playlist == null || widget.playlist!.isEmpty) return;
+    if (_currentIndex > 0) {
+      setState(() => _currentIndex--);
+      final prevChannel = widget.playlist![_currentIndex];
+      final url =
+          '${widget.server}/live/${widget.username}/${widget.password}/${prevChannel['stream_id']}.ts';
+      player.open(Media(url));
+    }
+  }
+
   @override
   void dispose() {
     player.dispose();
     super.dispose();
   }
 
-  String _formatDuration(Duration d) {
-    String twoDigits(int n) => n.toString().padLeft(2, "0");
-    return "${twoDigits(d.inHours)}:${twoDigits(d.inMinutes.remainder(60))}:${twoDigits(d.inSeconds.remainder(60))}";
+  void _onVerticalDragUpdate(DragUpdateDetails details) {
+    final delta = details.primaryDelta! / 200.0;
+    final width = MediaQuery.of(context).size.width;
+
+    if (details.globalPosition.dx < width / 2) {
+      setState(() {
+        _brightness = (_brightness - delta).clamp(0.0, 1.0);
+        _showBrightnessIndicator = true;
+      });
+      // TRY/CATCH ADICIONADO PARA EVITAR CRASH NO WINDOWS
+      try {
+        ScreenBrightness().setApplicationScreenBrightness(_brightness);
+      } catch (e) {}
+    } else {
+      setState(() {
+        _volume = (_volume - delta).clamp(0.0, 1.0);
+        _showVolumeIndicator = true;
+      });
+      player.setVolume(_volume * 100);
+    }
   }
 
-  void _showQualityMenu() {
+  void _onVerticalDragEnd(DragEndDetails details) {
+    setState(() {
+      _showBrightnessIndicator = false;
+      _showVolumeIndicator = false;
+    });
+
+    if (details.primaryVelocity! < -500 &&
+        widget.isLive &&
+        widget.playlist != null) {
+      _showPlaylistBottomSheet();
+    }
+  }
+
+  void _onHorizontalDragEnd(DragEndDetails details) {
+    if (widget.isLive) return;
+    if (details.primaryVelocity! > 500) {
+      player.seek(Duration(milliseconds: (_currentPosition + 10000).toInt()));
+    } else if (details.primaryVelocity! < -500) {
+      player.seek(Duration(milliseconds: (_currentPosition - 10000).toInt()));
+    }
+  }
+
+  void _showPlaylistBottomSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF1E1E1E),
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-                padding: EdgeInsets.all(16.0),
-                child: Text('Velocidade / Qualidade',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold))),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [0.5, 1.0, 1.5, 2.0].map((speed) {
-                return ChoiceChip(
-                  label: Text('${speed}x',
-                      style: const TextStyle(color: Colors.white)),
-                  selected: player.state.rate == speed,
-                  selectedColor: Colors.deepOrange,
-                  onSelected: (val) {
-                    if (val) player.setRate(speed);
-                    Navigator.pop(ctx);
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 20),
-          ],
+      backgroundColor: Colors.black.withOpacity(0.8),
+      isScrollControlled: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        builder: (_, controller) => ListView.builder(
+          controller: controller,
+          itemCount: widget.playlist!.length,
+          itemBuilder: (context, index) {
+            final ch = widget.playlist![index];
+            final isSelected = index == _currentIndex;
+            return ListTile(
+              leading: Image.network(ch['stream_icon'] ?? '',
+                  width: 40,
+                  errorBuilder: (_, __, ___) =>
+                      const Icon(Icons.tv, color: Colors.grey)),
+              title: Text(ch['name'],
+                  style: TextStyle(
+                      color: isSelected ? Colors.deepOrange : Colors.white)),
+              onTap: () {
+                Navigator.pop(ctx);
+                setState(() => _currentIndex = index);
+                final url =
+                    '${widget.server}/live/${widget.username}/${widget.password}/${ch['stream_id']}.ts';
+                player.open(Media(url));
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _showVolumeSlider() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1E1E),
+        title: const Text('Volume', style: TextStyle(color: Colors.white)),
+        content: StatefulBuilder(
+          builder: (context, setModalState) {
+            return Slider(
+              value: _volume,
+              min: 0.0,
+              max: 1.0,
+              activeColor: Colors.deepOrange,
+              onChanged: (val) {
+                setModalState(() => _volume = val);
+                setState(() => _volume = val);
+                player.setVolume(val * 100);
+              },
+            );
+          },
         ),
       ),
     );
@@ -106,8 +213,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF1E1E1E),
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -129,7 +234,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 }),
             ListTile(
                 leading: const Icon(Icons.closed_caption, color: Colors.white),
-                title: const Text('Automático',
+                title: const Text('Automático (Se houver)',
                     style: TextStyle(color: Colors.white)),
                 onTap: () {
                   player.setSubtitleTrack(SubtitleTrack.auto());
@@ -144,56 +249,58 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // VERIFICAÇÃO DE SEGURANÇA PARA O TÍTULO (Evita o Red Screen)
+    String tituloSeguro = widget.channelName;
+    if (widget.isLive &&
+        widget.playlist != null &&
+        widget.playlist!.isNotEmpty &&
+        _currentIndex < widget.playlist!.length) {
+      tituloSeguro =
+          widget.playlist![_currentIndex]['name'] ?? widget.channelName;
+    }
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
         onTap: () => setState(() => _controlsVisible = !_controlsVisible),
+        onVerticalDragUpdate: _onVerticalDragUpdate,
+        onVerticalDragEnd: _onVerticalDragEnd,
+        onHorizontalDragEnd: _onHorizontalDragEnd,
         child: Stack(
           children: [
-            // 1. O VÍDEO
             Center(child: Video(controller: controller)),
-
-            // 2. CONTROLES VISÍVEIS
+            if (_showVolumeIndicator || _showBrightnessIndicator)
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(12)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                          _showVolumeIndicator
+                              ? Icons.volume_up
+                              : Icons.brightness_6,
+                          color: Colors.white,
+                          size: 40),
+                      const SizedBox(height: 10),
+                      Text(
+                          '${((_showVolumeIndicator ? _volume : _brightness) * 100).toInt()}%',
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 20)),
+                    ],
+                  ),
+                ),
+              ),
             if (_controlsVisible) ...[
-              // GRADIENTE DE FUNDO (TOPO)
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 100,
-                child: Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.black87, Colors.transparent]),
-                  ),
-                ),
-              ),
-              // GRADIENTE DE FUNDO (BASE)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: 180,
-                child: Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [Colors.black87, Colors.transparent]),
-                  ),
-                ),
-              ),
-
-              // BOTÃO VOLTAR E NOME
               Positioned(
                 top: 20,
                 left: 20,
                 right: 20,
                 child: Row(
                   children: [
-                    // BOTÃO VOLTAR COM EFEITO DE VIDRO CORRIGIDO
                     ClipRRect(
                       borderRadius: BorderRadius.circular(30),
                       child: BackdropFilter(
@@ -201,63 +308,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         child: Container(
                           color: Colors.white24,
                           child: IconButton(
-                            icon: const Icon(Icons.arrow_back,
-                                color: Colors.white),
-                            onPressed: () => Navigator.pop(context),
-                          ),
+                              icon: const Icon(Icons.arrow_back,
+                                  color: Colors.white),
+                              onPressed: () => Navigator.pop(context)),
                         ),
                       ),
                     ),
                     const SizedBox(width: 16),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(widget.channelName,
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
-                          if (widget.isLive)
-                            const Row(
-                              children: [
-                                Icon(Icons.circle, color: Colors.red, size: 10),
-                                SizedBox(width: 4),
-                                Text('AO VIVO',
-                                    style: TextStyle(
-                                        color: Colors.red,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 1)),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      style: IconButton.styleFrom(
-                          backgroundColor: Colors.deepOrange,
-                          foregroundColor: Colors.white),
-                      icon: const Icon(Icons.cast),
-                      onPressed: () {},
-                    ),
+                        child: Text(tituloSeguro,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis)),
                   ],
                 ),
               ),
-
-              // CONTROLES INFERIORES
               Positioned(
                 bottom: 0,
                 left: 0,
                 right: 0,
-                child: Padding(
+                child: Container(
                   padding: const EdgeInsets.all(20),
+                  decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [Colors.black87, Colors.transparent])),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // BARRA DE PROGRESSO
                       if (!widget.isLive)
                         Row(
                           children: [
@@ -269,13 +351,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             Expanded(
                               child: SliderTheme(
                                 data: SliderTheme.of(context).copyWith(
-                                  activeTrackColor: Colors.deepOrange,
-                                  inactiveTrackColor: Colors.white24,
-                                  thumbColor: Colors.deepOrange,
-                                  trackHeight: 3,
-                                  thumbShape: const RoundSliderThumbShape(
-                                      enabledThumbRadius: 6),
-                                ),
+                                    activeTrackColor: Colors.deepOrange,
+                                    thumbColor: Colors.deepOrange),
                                 child: Slider(
                                   value: _currentPosition.clamp(
                                       0.0,
@@ -299,64 +376,56 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                     color: Colors.white, fontSize: 12)),
                           ],
                         ),
-
-                      const SizedBox(height: 10),
-
-                      // BOTÕES DE CONTROLE
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          if (!widget.isLive) ...[
-                            _buildControlButton(
-                                Icons.replay_10,
-                                () => player.seek(Duration(
+                          if (widget.isLive) ...[
+                            IconButton(
+                                icon: const Icon(Icons.skip_previous,
+                                    color: Colors.white, size: 36),
+                                onPressed: _canalAnterior),
+                            IconButton(
+                                icon: Icon(
+                                    player.state.playing
+                                        ? Icons.pause_circle_filled
+                                        : Icons.play_circle_filled,
+                                    color: Colors.deepOrange,
+                                    size: 60),
+                                onPressed: () => player.playOrPause()),
+                            IconButton(
+                                icon: const Icon(Icons.skip_next,
+                                    color: Colors.white, size: 36),
+                                onPressed: _proximoCanal),
+                          ] else ...[
+                            IconButton(
+                                icon: const Icon(Icons.replay_10,
+                                    color: Colors.white),
+                                onPressed: () => player.seek(Duration(
                                     milliseconds:
                                         (_currentPosition - 10000).toInt()))),
-                          ] else ...[
-                            _buildControlButton(
-                                Icons.refresh,
-                                () => player.open(Media(widget.directUrl ??
-                                    '${widget.server}/live/${widget.username}/${widget.password}/${widget.streamId}.ts'))),
-                          ],
-
-                          // BOTÃO PLAY/PAUSE CENTRAL
-                          GestureDetector(
-                            onTap: () => player.playOrPause(),
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.deepOrange,
-                                boxShadow: [
-                                  BoxShadow(
-                                      color: Colors.deepOrange.withOpacity(0.5),
-                                      blurRadius: 20,
-                                      spreadRadius: 2)
-                                ],
-                              ),
-                              child: Icon(
-                                  player.state.playing
-                                      ? Icons.pause
-                                      : Icons.play_arrow,
-                                  color: Colors.white,
-                                  size: 40),
-                            ),
-                          ),
-
-                          if (!widget.isLive) ...[
-                            _buildControlButton(
-                                Icons.forward_10,
-                                () => player.seek(Duration(
+                            IconButton(
+                                icon: Icon(
+                                    player.state.playing
+                                        ? Icons.pause_circle_filled
+                                        : Icons.play_circle_filled,
+                                    color: Colors.deepOrange,
+                                    size: 60),
+                                onPressed: () => player.playOrPause()),
+                            IconButton(
+                                icon: const Icon(Icons.forward_10,
+                                    color: Colors.white),
+                                onPressed: () => player.seek(Duration(
                                     milliseconds:
                                         (_currentPosition + 10000).toInt()))),
-                          ] else ...[
-                            _buildControlButton(Icons.volume_up, () {}),
                           ],
-
-                          _buildControlButton(Icons.speed, _showQualityMenu),
-                          _buildControlButton(
-                              Icons.subtitles, _showSubtitleMenu),
-                          _buildControlButton(Icons.fullscreen, () {}),
+                          IconButton(
+                              icon: const Icon(Icons.volume_up,
+                                  color: Colors.white),
+                              onPressed: _showVolumeSlider),
+                          IconButton(
+                              icon: const Icon(Icons.subtitles,
+                                  color: Colors.white),
+                              onPressed: _showSubtitleMenu),
                         ],
                       ),
                     ],
@@ -370,15 +439,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _buildControlButton(IconData icon, VoidCallback onPressed) {
-    return IconButton(
-      style: IconButton.styleFrom(
-          backgroundColor: Colors.white12,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          padding: const EdgeInsets.all(12)),
-      icon: Icon(icon, color: Colors.white, size: 24),
-      onPressed: onPressed,
-    );
+  String _formatDuration(Duration d) {
+    String twoDigits(int n) => n.toString().padLeft(2, "0");
+    return "${twoDigits(d.inHours)}:${twoDigits(d.inMinutes.remainder(60))}:${twoDigits(d.inSeconds.remainder(60))}";
   }
 }

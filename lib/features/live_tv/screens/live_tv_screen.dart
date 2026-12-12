@@ -3,9 +3,12 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/storage/parental_control_service.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
+import 'package:iptv_player/core/storage/favorites_service.dart';
+import 'package:iptv_player/services/m3u_service.dart';
 
 class LiveTvScreen extends StatefulWidget {
   final String server;
@@ -21,24 +24,28 @@ class LiveTvScreen extends StatefulWidget {
 }
 
 class _LiveTvScreenState extends State<LiveTvScreen> {
+  static List<dynamic> _cacheCategories = [];
+  static Map<String, List<dynamic>> _cacheChannels = {};
+
   List<dynamic> categories = [];
   List<dynamic> channels = [];
   List<dynamic> filteredChannels = [];
   List<dynamic> epgData = [];
+  List<String> favoriteIds = [];
 
   String selectedCategoryId = 'all';
+  String loginType = 'xtream';
   Map<String, dynamic>? selectedChannel;
-
   bool loadingCategories = true;
   bool loadingChannels = false;
   bool loadingEpg = false;
+
+  final TextEditingController _searchController = TextEditingController();
+  final ParentalControlService _parental = ParentalControlService();
   final EpgXmlRepository _epgXmlRepo = EpgXmlRepository();
-  bool _xmlEpgReady = false;
 
   late final Player player = Player();
   late final VideoController controller = VideoController(player);
-  final TextEditingController _searchController = TextEditingController();
-  final ParentalControlService _parental = ParentalControlService();
 
   final Color bgColor = const Color(0xFF121212);
   final Color panelColor = const Color(0xFF1E1E1E);
@@ -65,23 +72,22 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     'brunette',
     'milf',
     'hentai',
-    'gay'
+    'gay',
+    'trans',
+    'shemale',
+    'lesb',
+    'fetish',
+    'bdsm',
+    'hardcore',
+    'onlyfans'
   ];
 
   @override
   void initState() {
     super.initState();
-    _loadCategories();
-    _initXmlEpg();
-  }
-
-  Future<void> _initXmlEpg({bool force = false}) async {
-    final ok = await _epgXmlRepo.loadEpg(
-        forceRefresh: force); // <--- ADICIONADO forceRefresh
-    if (!mounted) return;
-    setState(() {
-      _xmlEpgReady = ok;
-    });
+    _loadTypeAndCategories();
+    _loadFavorites();
+    _epgXmlRepo.loadEpg();
   }
 
   @override
@@ -90,34 +96,72 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     super.dispose();
   }
 
-  bool _isAdultContent(String text) {
-    final lower = text.toLowerCase();
-    return adultKeywords.any((keyword) => lower.contains(keyword));
+  bool _isAdultContent(String text) =>
+      adultKeywords.any((k) => text.toLowerCase().contains(k));
+
+  Future<void> _loadFavorites() async {
+    final favs = await FavoritesService.getFavorites('live');
+    if (mounted) setState(() => favoriteIds = favs);
   }
 
-  Future<void> _loadCategories() async {
+  Future<void> _toggleFavorite(String id) async {
+    await FavoritesService.toggleFavorite('live', id);
+    _loadFavorites();
+  }
+
+  Future<void> _loadTypeAndCategories() async {
+    final prefs = await SharedPreferences.getInstance();
+    loginType = prefs.getString('login_type') ?? 'xtream';
+    final m3uUrl = prefs.getString('m3u_url') ?? '';
+
+    if (_cacheCategories.isNotEmpty) {
+      setState(() {
+        categories = _cacheCategories;
+        loadingCategories = false;
+      });
+      _selectCategory('all');
+      return;
+    }
+
+    if (loginType == 'm3u') {
+      final allChannels = await M3uService.parseM3u(m3uUrl);
+      final Set<String> groups =
+          allChannels.map((c) => c['category_name'].toString()).toSet();
+
+      _cacheCategories = [
+        {'category_id': 'all', 'category_name': 'Todos'},
+        {'category_id': 'favorites', 'category_name': '⭐ Favoritos'},
+        ...groups.map((g) => {'category_id': g, 'category_name': g}),
+        {'category_id': 'adultos', 'category_name': '🔞 Adultos'}
+      ];
+      _cacheChannels['all'] = allChannels;
+
+      setState(() {
+        categories = _cacheCategories;
+        loadingCategories = false;
+      });
+      _selectCategory('all');
+      return;
+    }
+
+    // XTREAM
     final res = await http.get(Uri.parse(
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_categories'));
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
-
-      // Filtra as categorias adultas (não mostra elas na lista normal)
       List<dynamic> safeCats = data
           .where((cat) => !_isAdultContent(cat['category_name'].toString()))
           .toList();
 
-      // Cria a lista na ordem correta
-      List<dynamic> finalCategories = [
-        {'category_id': 'all', 'category_name': 'Todos os Canais'},
+      _cacheCategories = [
+        {'category_id': 'all', 'category_name': 'Todos'},
+        {'category_id': 'favorites', 'category_name': '⭐ Favoritos'},
         ...safeCats,
-        {
-          'category_id': 'adultos',
-          'category_name': '🔞 Canais Adultos'
-        }, // <--- MOVIDO PARA O FINAL
+        {'category_id': 'adultos', 'category_name': '🔞 Adultos'}
       ];
 
       setState(() {
-        categories = finalCategories;
+        categories = _cacheCategories;
         loadingCategories = false;
       });
       _selectCategory('all');
@@ -127,27 +171,77 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   Future<void> _selectCategory(String catId) async {
     if (catId == 'adultos') {
       final allowed = await _pedirPin();
-      if (!allowed) return; // Se errar o PIN, não faz nada
+      if (!allowed) return;
     }
 
     setState(() {
       selectedCategoryId = catId;
       loadingChannels = true;
-      channels = [];
-      filteredChannels = [];
       _searchController.clear();
     });
 
-    if (catId == 'adultos') {
-      // Lógica para carregar TODOS os canais e filtrar SÓ os adultos
+    if (loginType == 'm3u') {
+      final all = _cacheChannels['all'] ?? [];
+      List<dynamic> listToShow = [];
+
+      if (catId == 'all')
+        listToShow = all;
+      else if (catId == 'favorites')
+        listToShow = all
+            .where((c) => favoriteIds.contains(c['stream_id'].toString()))
+            .toList();
+      else if (catId == 'adultos')
+        listToShow =
+            all.where((c) => _isAdultContent(c['name'].toString())).toList();
+      else
+        listToShow = all.where((c) => c['category_name'] == catId).toList();
+
+      setState(() {
+        channels = listToShow;
+        filteredChannels = listToShow;
+        loadingChannels = false;
+      });
+      return;
+    }
+
+    // XTREAM
+    if (catId == 'favorites') {
       final res = await http.get(Uri.parse(
           '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams'));
       if (res.statusCode == 200) {
         final data = json.decode(res.body) as List;
-        List<dynamic> adultChannels = data.where((c) {
-          return c['is_adult']?.toString() == '1' ||
-              _isAdultContent(c['name'].toString());
-        }).toList();
+        List<dynamic> favChannels = data
+            .where((c) => favoriteIds.contains(c['stream_id'].toString()))
+            .toList();
+        setState(() {
+          channels = favChannels;
+          filteredChannels = favChannels;
+          loadingChannels = false;
+        });
+      }
+      return;
+    }
+
+    if (_cacheChannels.containsKey(catId)) {
+      setState(() {
+        channels = _cacheChannels[catId]!;
+        filteredChannels = channels;
+        loadingChannels = false;
+      });
+      return;
+    }
+
+    if (catId == 'adultos') {
+      final res = await http.get(Uri.parse(
+          '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams'));
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body) as List;
+        List<dynamic> adultChannels = data
+            .where((c) =>
+                c['is_adult']?.toString() == '1' ||
+                _isAdultContent(c['name'].toString()))
+            .toList();
+        _cacheChannels[catId] = adultChannels;
         setState(() {
           channels = adultChannels;
           filteredChannels = adultChannels;
@@ -157,7 +251,6 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       return;
     }
 
-    // Lógica para categorias normais (todos ou específica)
     String urlStr =
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams';
     if (catId != 'all') urlStr += '&category_id=$catId';
@@ -165,22 +258,17 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     final res = await http.get(Uri.parse(urlStr));
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
+      List<dynamic> safeChannels = data
+          .where((c) =>
+              c['is_adult']?.toString() != '1' &&
+              !_isAdultContent(c['name'].toString()))
+          .toList();
+      safeChannels.sort((a, b) => a['name']
+          .toString()
+          .toLowerCase()
+          .compareTo(b['name'].toString().toLowerCase()));
 
-      // BLOQUEIO TOTAL: Remove qualquer canal adulto da lista normal
-      List<dynamic> safeChannels = data.where((c) {
-        bool isAdultFlag = c['is_adult']?.toString() == '1';
-        bool isAdultName = _isAdultContent(c['name'].toString());
-        return !isAdultFlag && !isAdultName;
-      }).toList();
-
-      safeChannels.sort((a, b) {
-        final nameA = a['name'].toString().toLowerCase();
-        final nameB = b['name'].toString().toLowerCase();
-        if (nameA.contains('globo') && !nameB.contains('globo')) return -1;
-        if (!nameA.contains('globo') && nameB.contains('globo')) return 1;
-        return nameA.compareTo(nameB);
-      });
-
+      _cacheChannels[catId] = safeChannels;
       setState(() {
         channels = safeChannels;
         filteredChannels = safeChannels;
@@ -191,16 +279,14 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   void _filterChannels(String query) {
     setState(() {
-      if (query.isEmpty) {
-        filteredChannels = channels;
-      } else {
-        filteredChannels = channels
-            .where((c) => c['name']
-                .toString()
-                .toLowerCase()
-                .contains(query.toLowerCase()))
-            .toList();
-      }
+      filteredChannels = query.isEmpty
+          ? channels
+          : channels
+              .where((c) => c['name']
+                  .toString()
+                  .toLowerCase()
+                  .contains(query.toLowerCase()))
+              .toList();
     });
   }
 
@@ -214,15 +300,14 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         title:
             const Text('Área Restrita', style: TextStyle(color: Colors.white)),
         content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          obscureText: true,
-          maxLength: 4,
-          style: const TextStyle(color: Colors.white),
-          decoration: const InputDecoration(
-              labelText: 'Digite o PIN',
-              labelStyle: TextStyle(color: Colors.deepOrange)),
-        ),
+            controller: controller,
+            keyboardType: TextInputType.number,
+            obscureText: true,
+            maxLength: 4,
+            style: const TextStyle(color: Colors.white),
+            decoration: const InputDecoration(
+                labelText: 'Digite o PIN',
+                labelStyle: TextStyle(color: Colors.deepOrange))),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -248,23 +333,26 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     return allowed ?? false;
   }
 
-  Future<void> _selectChannel(Map<String, dynamic> channel) async {
+  Future<void> _selectChannel(Map<String, dynamic> channel, int index) async {
     final isMobile = MediaQuery.of(context).size.width < 800;
 
     if (isMobile) {
       Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PlayerScreen(
-            channelName: channel['name'] ?? '',
-            server: widget.server,
-            username: widget.username,
-            password: widget.password,
-            streamId: channel['stream_id'].toString(),
-            isLive: true, // <--- ADICIONADO AQUI
-          ),
-        ),
-      );
+          context,
+          MaterialPageRoute(
+              builder: (_) => PlayerScreen(
+                    channelName: channel['name'] ?? '',
+                    server: widget.server,
+                    username: widget.username,
+                    password: widget.password,
+                    streamId: loginType == 'm3u'
+                        ? channel['stream_id']
+                        : channel['stream_id'].toString(),
+                    directUrl: loginType == 'm3u' ? channel['stream_id'] : null,
+                    isLive: true,
+                    playlist: filteredChannels,
+                    initialIndex: index,
+                  )));
       return;
     }
 
@@ -273,49 +361,23 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       loadingEpg = true;
       epgData = [];
     });
-    player.open(Media(
-        '${widget.server}/live/${widget.username}/${widget.password}/${channel['stream_id']}.ts'));
-// 1. Tenta primeiro carregar a programação do EpgXmlRepository
-    final xmlPrograms = _epgXmlRepo.getProgramsForChannel(
-      epgChannelId: channel['epg_channel_id']?.toString(),
-      channelName: channel['name']?.toString(),
-    );
+    final url = loginType == 'm3u'
+        ? channel['stream_id']
+        : '${widget.server}/live/${widget.username}/${widget.password}/${channel['stream_id']}.ts';
+    player.open(Media(url));
 
+    final xmlPrograms = _epgXmlRepo.getProgramsForChannel(
+        epgChannelId: channel['epg_channel_id']?.toString(),
+        channelName: channel['name']?.toString());
     if (xmlPrograms.isNotEmpty) {
-      final parsed = xmlPrograms
-          .map((p) => {
-                'title': p.title,
-                'start': p.startFormatted,
-              })
-          .toList();
-      if (mounted) {
-        setState(() {
-          epgData = parsed;
-          loadingEpg = false;
-        });
-      }
-      return;
-    }
-    final res = await http.get(
-        Uri.parse(
-            '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_short_epg&stream_id=${channel['stream_id']}'),
-        headers: {'User-Agent': 'Mozilla/5.0'});
-    if (res.statusCode == 200) {
-      List listings = json.decode(res.body)['epg_listings'] ?? [];
-      List parsed = listings.map((i) {
-        String t = i['title'] ?? '';
-        try {
-          t = utf8.decode(base64.decode(t));
-        } catch (_) {}
-        return {'title': t, 'start': i['start'] ?? ''};
-      }).toList();
-      if (mounted)
-        setState(() {
-          epgData = parsed;
-          loadingEpg = false;
-        });
+      setState(() {
+        epgData = xmlPrograms
+            .map((p) => {'title': p.title, 'start': p.startFormatted})
+            .toList();
+        loadingEpg = false;
+      });
     } else {
-      if (mounted) setState(() => loadingEpg = false);
+      setState(() => loadingEpg = false);
     }
   }
 
@@ -332,15 +394,14 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
             onChanged: _filterChannels,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration(
-              hintText: 'Pesquisar canal...',
-              hintStyle: const TextStyle(color: Colors.grey),
-              prefixIcon: const Icon(Icons.search, color: Colors.grey),
-              filled: true,
-              fillColor: const Color(0xFF2A2A2A),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide.none),
-            ),
+                hintText: 'Pesquisar canal...',
+                hintStyle: const TextStyle(color: Colors.grey),
+                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                filled: true,
+                fillColor: const Color(0xFF2A2A2A),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none)),
           ),
         ),
         Expanded(
@@ -352,44 +413,26 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                     final ch = filteredChannels[i];
                     final isSelected =
                         selectedChannel?['stream_id'] == ch['stream_id'];
-
-                    final EpgProgramItem? currentProgram = _xmlEpgReady
-                        ? _epgXmlRepo.getCurrentProgram(
-                            epgChannelId: ch['epg_channel_id']?.toString(),
-                            channelName: ch['name']?.toString(),
-                          )
-                        : null;
+                    final isFav =
+                        favoriteIds.contains(ch['stream_id'].toString());
 
                     return ListTile(
-                      leading: Image.network(
-                        ch['stream_icon'] ?? '',
-                        width: 40,
-                        errorBuilder: (_, __, ___) =>
-                            const Icon(Icons.tv, color: Colors.grey),
+                      leading: Image.network(ch['stream_icon'] ?? '',
+                          width: 40,
+                          errorBuilder: (_, __, ___) =>
+                              const Icon(Icons.tv, color: Colors.grey),
+                          cacheWidth: 100),
+                      title: Text(ch['name'] ?? '',
+                          style: TextStyle(
+                              color: isSelected ? orangeColor : Colors.white,
+                              fontSize: 13)),
+                      trailing: IconButton(
+                        icon: Icon(isFav ? Icons.star : Icons.star_border,
+                            color: isFav ? Colors.amber : Colors.grey),
+                        onPressed: () =>
+                            _toggleFavorite(ch['stream_id'].toString()),
                       ),
-                      title: Text(
-                        ch['name'] ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: isSelected ? orangeColor : Colors.white,
-                          fontSize: 13,
-                        ),
-                      ),
-                      subtitle: Text(
-                        currentProgram != null
-                            ? '${currentProgram.startFormatted} - ${currentProgram.title}'
-                            : 'Sem EPG',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: currentProgram != null
-                              ? orangeColor
-                              : Colors.grey,
-                          fontSize: 11,
-                        ),
-                      ),
-                      onTap: () => _selectChannel(ch),
+                      onTap: () => _selectChannel(ch, i),
                       selected: isSelected,
                       selectedTileColor: orangeColor.withOpacity(0.1),
                     );
@@ -402,36 +445,30 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: panelColor,
-        iconTheme: const IconThemeData(color: Colors.deepOrange),
-        title: const Text('TV AO VIVO',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-      ),
+          backgroundColor: panelColor,
+          iconTheme: const IconThemeData(color: Colors.deepOrange),
+          title: const Text('TV AO VIVO',
+              style:
+                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
       drawer: isMobile
           ? Drawer(
               backgroundColor: panelColor,
-              child: loadingCategories
-                  ? Center(child: CircularProgressIndicator(color: orangeColor))
-                  : ListView.builder(
-                      itemCount: categories.length,
-                      itemBuilder: (ctx, i) {
-                        final cat = categories[i];
-                        final isSel = selectedCategoryId == cat['category_id'];
-                        return ListTile(
-                          title: Text(cat['category_name'] ?? '',
-                              style: TextStyle(
-                                  color:
-                                      isSel ? orangeColor : Colors.grey[400])),
-                          selected: isSel,
-                          selectedTileColor: orangeColor.withOpacity(0.15),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            _selectCategory(cat['category_id'].toString());
-                          },
-                        );
-                      },
-                    ),
-            )
+              child: ListView.builder(
+                  itemCount: categories.length,
+                  itemBuilder: (ctx, i) {
+                    final cat = categories[i];
+                    final isSel = selectedCategoryId == cat['category_id'];
+                    return ListTile(
+                        title: Text(cat['category_name'] ?? '',
+                            style: TextStyle(
+                                color: isSel ? orangeColor : Colors.grey[400])),
+                        selected: isSel,
+                        selectedTileColor: orangeColor.withOpacity(0.15),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _selectCategory(cat['category_id'].toString());
+                        });
+                  }))
           : null,
       body: isMobile
           ? channelList
@@ -461,8 +498,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                                       orangeColor.withOpacity(0.15),
                                   onTap: () => _selectCategory(
                                       cat['category_id'].toString()));
-                            },
-                          )),
+                            })),
                 Container(
                     width: 350,
                     decoration: const BoxDecoration(
@@ -471,80 +507,66 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                             right: BorderSide(color: Colors.black))),
                     child: channelList),
                 Expanded(
-                  child: Column(
-                    children: [
-                      Expanded(
-                          flex: 5,
-                          child: Container(
-                              color: Colors.black,
-                              child: selectedChannel == null
-                                  ? const Center(
-                                      child: Text('Selecione um canal',
-                                          style: TextStyle(color: Colors.grey)))
-                                  : Video(controller: controller))),
-                      Expanded(
-                          flex: 4,
-                          child: Container(
-                              color: panelColor,
-                              padding: const EdgeInsets.all(20),
-                              child: selectedChannel == null
-                                  ? const Center(
-                                      child: Text('Nenhum canal selecionado.',
-                                          style: TextStyle(color: Colors.grey)))
-                                  : Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(selectedChannel!['name'] ?? '',
-                                            style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 22,
-                                                fontWeight: FontWeight.bold)),
-                                        const SizedBox(height: 20),
-                                        Text('Programação',
-                                            style: TextStyle(
-                                                color: orangeColor,
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.bold)),
-                                        const SizedBox(height: 10),
-                                        Expanded(
-                                            child: loadingEpg
-                                                ? Center(
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                            color: orangeColor))
-                                                : epgData.isEmpty
-                                                    ? const Center(
-                                                        child: Text('Sem EPG.',
-                                                            style: TextStyle(
-                                                                color: Colors
-                                                                    .grey)))
-                                                    : ListView.builder(
-                                                        itemCount:
-                                                            epgData.length,
-                                                        itemBuilder: (ctx, i) => ListTile(
-                                                            title: Text(
-                                                                epgData[i]
-                                                                    ['title'],
-                                                                style: const TextStyle(
-                                                                    color: Colors
-                                                                        .white)),
-                                                            subtitle: Text(
-                                                                epgData[i]['start']
-                                                                    .toString()
-                                                                    .split(' ')
-                                                                    .last
-                                                                    .substring(
-                                                                        0, 5),
-                                                                style: TextStyle(
-                                                                    color:
-                                                                        orangeColor))),
-                                                      )),
-                                      ],
-                                    ))),
-                    ],
-                  ),
-                ),
+                    child: Column(children: [
+                  Expanded(
+                      flex: 5,
+                      child: Container(
+                          color: Colors.black,
+                          child: selectedChannel == null
+                              ? const Center(
+                                  child: Text('Selecione um canal',
+                                      style: TextStyle(color: Colors.grey)))
+                              : Video(controller: controller))),
+                  Expanded(
+                      flex: 4,
+                      child: Container(
+                          color: panelColor,
+                          padding: const EdgeInsets.all(20),
+                          child: selectedChannel == null
+                              ? const Center(
+                                  child: Text('Nenhum canal selecionado.',
+                                      style: TextStyle(color: Colors.grey)))
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                      Text(selectedChannel!['name'] ?? '',
+                                          style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.bold)),
+                                      const SizedBox(height: 20),
+                                      Text('Programação',
+                                          style: TextStyle(
+                                              color: orangeColor,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold)),
+                                      const SizedBox(height: 10),
+                                      Expanded(
+                                          child: loadingEpg
+                                              ? Center(
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                          color: orangeColor))
+                                              : epgData.isEmpty
+                                                  ? const Center(
+                                                      child: Text('Sem EPG.',
+                                                          style: TextStyle(
+                                                              color:
+                                                                  Colors.grey)))
+                                                  : ListView.builder(
+                                                      itemCount: epgData.length,
+                                                      itemBuilder: (ctx, i) => ListTile(
+                                                          title: Text(
+                                                              epgData[i]
+                                                                  ['title'],
+                                                              style: const TextStyle(
+                                                                  color: Colors
+                                                                      .white)),
+                                                          subtitle: Text(
+                                                              epgData[i]['start'],
+                                                              style: TextStyle(color: orangeColor))))),
+                                    ]))),
+                ])),
               ],
             ),
     );
