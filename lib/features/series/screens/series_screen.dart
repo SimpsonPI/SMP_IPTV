@@ -577,107 +577,130 @@ class _SeriesScreenState extends State<SeriesScreen> {
                 ])));
   }
 
-  @override
+    @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bg,
-      body: Column(children: [
-        Padding(
+      body: Column(
+        children: [
+          // BARRA DE PESQUISA
+          Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
-                controller: _searchController,
-                onChanged: _filterSeries,
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                    hintText: 'Buscar em séries...',
-                    hintStyle: const TextStyle(color: Colors.grey),
-                    prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                    filled: true,
-                    fillColor: panel,
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(30),
-                        borderSide: BorderSide.none)))),
-        SizedBox(
+              controller: _searchController,
+              onChanged: _filterSeries,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Buscar em séries...',
+                hintStyle: const TextStyle(color: Colors.grey),
+                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                filled: true,
+                fillColor: panel,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(30),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          
+          // CATEGORIAS
+          SizedBox(
             height: 50,
             child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: categories.length,
-                itemBuilder: (ctx, i) {
-                  final cat = categories[i];
-                  bool isSelected =
-                      selectedCategoryId == cat['category_id'].toString();
-                  return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                          label: Text(cat['category_name'],
-                              style: TextStyle(
-                                  color:
-                                      isSelected ? Colors.white : Colors.grey,
-                                  fontSize: 12)),
-                          selected: isSelected,
-                          selectedColor: orange,
-                          backgroundColor: panel,
-                          showCheckmark: false,
-                          side: BorderSide(
-                              color: isSelected ? orange : Colors.white12),
-                          onSelected: (_) =>
-                              _loadSeries(cat['category_id'].toString())));
-                })),
-        const SizedBox(height: 8),
-        Expanded(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: categories.length,
+              itemBuilder: (ctx, i) {
+                final cat = categories[i];
+                bool isSelected = selectedCategoryId == cat['category_id'].toString();
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(
+                      cat['category_name'],
+                      style: TextStyle(
+                        color: isSelected ? Colors.white : Colors.grey,
+                        fontSize: 12,
+                      ),
+                    ),
+                    selected: isSelected,
+                    selectedColor: orange,
+                    backgroundColor: panel,
+                    showCheckmark: false,
+                    side: BorderSide(color: isSelected ? orange : Colors.white12),
+                    onSelected: (_) => _loadSeries(cat['category_id'].toString()),
+                  ),
+                );
+              },
+            ),
+          ),
+          
+          const SizedBox(height: 8),
+          
+          // GRID DE SÉRIES
+          Expanded(
             child: loading
                 ? Center(child: CircularProgressIndicator(color: orange))
                 : filteredSeries.isEmpty
                     ? const Center(
-                        child: Text('Nenhuma série encontrada.',
-                            style: TextStyle(color: Colors.grey)))
+                        child: Text(
+                          'Nenhuma série encontrada.',
+                          style: TextStyle(color: Colors.grey),
+                        ),
+                      )
                     : GridView.builder(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 160,
-                                childAspectRatio: 0.60,
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        // SEM O 'CONST' AQUI E COM O MEDIAQUERY
+                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: MediaQuery.of(context).size.width < 800 ? 110 : 160,
+                          childAspectRatio: 0.60,
+                          crossAxisSpacing: MediaQuery.of(context).size.width < 800 ? 8 : 12,
+                          mainAxisSpacing: MediaQuery.of(context).size.width < 800 ? 12 : 16,
+                        ),
                         itemCount: filteredSeries.length,
                         itemBuilder: (ctx, i) {
                           final s = filteredSeries[i];
                           return InkWell(
-                              onTap: () => _showSeriesDetails(s),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                        child: ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            child: Image.network(
-                                                s['cover'] ?? '',
-                                                fit: BoxFit.cover,
-                                                width: double.infinity,
-                                                cacheWidth: 160,
-                                                errorBuilder: (_, __, ___) =>
-                                                    Container(
-                                                        color: panel,
-                                                        child: const Icon(
-                                                            Icons.tv,
-                                                            color: Colors
-                                                                .grey))))),
-                                    const SizedBox(height: 8),
-                                    Text(s['name'] ?? '',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold)),
-                                  ]));
+                            onTap: () => _showSeriesDetails(s),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.network(
+                                      s['cover'] ?? '',
+                                      fit: BoxFit.cover,
+                                      width: double.infinity,
+                                      cacheWidth: MediaQuery.of(context).size.width < 800 ? 110 : 160,
+                                      errorBuilder: (_, __, ___) => Container(
+                                        color: panel,
+                                        child: const Icon(Icons.tv, color: Colors.grey),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  s['name'] ?? '',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
                         },
-                      )),
-      ]),
+                      ),
+          ),
+        ],
+      ),
     );
   }
 }

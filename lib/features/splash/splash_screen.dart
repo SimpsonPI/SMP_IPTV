@@ -1,4 +1,4 @@
-import 'dart:ui'; // IMPORT NECESSÁRIO PARA O ImageFilter
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iptv_player/features/dashboard/screens/main_layout_screen.dart';
@@ -6,7 +6,6 @@ import 'package:iptv_player/features/settings/screens/settings_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
-
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
@@ -21,33 +20,20 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-
     _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3000),
-    );
-
+        vsync: this, duration: const Duration(milliseconds: 3000));
     _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
-      ),
-    );
-
+        CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.0, 0.6, curve: Curves.easeOut)));
     _scaleAnimation = Tween<double>(begin: 1.15, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.8, curve: Curves.easeOutCubic),
-      ),
-    );
-
+        CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.0, 0.8, curve: Curves.easeOutCubic)));
     _blurAnimation = Tween<double>(begin: 10.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
-      ),
-    );
-
+        CurvedAnimation(
+            parent: _controller,
+            curve: const Interval(0.0, 0.6, curve: Curves.easeOut)));
     _controller.forward();
     _navegar();
   }
@@ -60,7 +46,6 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _navegar() async {
     await Future.delayed(const Duration(seconds: 3));
-
     final prefs = await SharedPreferences.getInstance();
     final server = prefs.getString('server') ?? prefs.getString('url') ?? '';
     final username = prefs.getString('username') ?? '';
@@ -69,28 +54,22 @@ class _SplashScreenState extends State<SplashScreen>
 
     if (!mounted) return;
 
-    bool isLoggedIn = false;
-    if (loginType == 'm3u') {
-      isLoggedIn = (prefs.getString('m3u_url') ?? '').isNotEmpty;
-    } else {
-      isLoggedIn =
-          server.isNotEmpty && username.isNotEmpty && password.isNotEmpty;
-    }
+    bool isLoggedIn = loginType == 'm3u'
+        ? (prefs.getString('m3u_url') ?? '').isNotEmpty
+        : (server.isNotEmpty && username.isNotEmpty && password.isNotEmpty);
 
     if (isLoggedIn) {
       Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-            builder: (_) => MainLayoutScreen(
-                server: server, username: username, password: password)),
-      );
+          context,
+          MaterialPageRoute(
+              builder: (_) => MainLayoutScreen(
+                  server: server, username: username, password: password)));
     } else {
       Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-            builder: (_) =>
-                const SettingsScreen(server: '', username: '', password: '')),
-      );
+          context,
+          MaterialPageRoute(
+              builder: (_) => const SettingsScreen(
+                  server: '', username: '', password: '')));
     }
   }
 
@@ -110,22 +89,27 @@ class _SplashScreenState extends State<SplashScreen>
                   imageFilter: ImageFilter.blur(
                       sigmaX: _blurAnimation.value,
                       sigmaY: _blurAnimation.value),
-                  child: Text(
-                    'SMP IPTV',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: MediaQuery.of(context).size.width * 0.15,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      letterSpacing: 4,
-                      shadows: [
-                        Shadow(
-                          color: Colors.deepOrange
-                              .withOpacity(0.5 * _opacityAnimation.value),
-                          blurRadius: 30,
-                          offset: const Offset(0, 0),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24.0), // Margem para não colar nas bordas
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'SMP IPTV',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 80, // Tamanho base, o FittedBox ajusta
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                          letterSpacing: 4,
+                          shadows: [
+                            Shadow(
+                                color: Colors.deepOrange
+                                    .withOpacity(0.5 * _opacityAnimation.value),
+                                blurRadius: 30),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

@@ -600,51 +600,51 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         child: Text('Nenhum filme encontrado.',
                             style: TextStyle(color: Colors.grey)))
                     : GridView.builder(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 160,
-                                childAspectRatio: 0.60,
-                                crossAxisSpacing: 12,
-                                mainAxisSpacing: 16),
-                        itemCount: filteredMovies.length,
-                        itemBuilder: (ctx, i) {
-                          final m = filteredMovies[i];
-                          return InkWell(
-                              onTap: () => _showMovieDetails(m),
-                              borderRadius: BorderRadius.circular(8),
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                        child: ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            child: Image.network(
-                                                m['stream_icon'] ?? '',
-                                                fit: BoxFit.cover,
-                                                width: double.infinity,
-                                                cacheWidth: 160,
-                                                errorBuilder: (_, __, ___) =>
-                                                    Container(
-                                                        color: panel,
-                                                        child: const Icon(
-                                                            Icons.movie,
-                                                            color: Colors
-                                                                .grey))))),
-                                    const SizedBox(height: 8),
-                                    Text(m['name'] ?? '',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold)),
-                                  ]));
-                        },
-                      )),
-      ]),
+  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+  // REMOVIDO O 'const' E ADICIONADA A LÓGICA RESPONSIVA
+  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: MediaQuery.of(context).size.width < 800 ? 110 : 160, 
+    childAspectRatio: 0.60,
+    crossAxisSpacing: MediaQuery.of(context).size.width < 800 ? 8 : 12, // Espaçamento menor no celular
+    mainAxisSpacing: MediaQuery.of(context).size.width < 800 ? 12 : 16, // Espaçamento menor no celular
+  ),
+  itemCount: filteredMovies.length,
+  itemBuilder: (ctx, i) {
+    final m = filteredMovies[i];
+    return InkWell(
+      onTap: () => _showMovieDetails(m),
+      borderRadius: BorderRadius.circular(8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.network(
+                m['stream_icon'] ?? '',
+                fit: BoxFit.cover,
+                width: double.infinity,
+                cacheWidth: MediaQuery.of(context).size.width < 800 ? 110 : 160, // Otimiza a imagem também
+                errorBuilder: (_, __, ___) => Container(
+                  color: panel,
+                  child: const Icon(Icons.movie, color: Colors.grey),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            m['name'] ?? '',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
     );
-  }
-}
+  },
+),
