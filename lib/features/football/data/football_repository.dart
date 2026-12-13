@@ -6,26 +6,47 @@ import 'package:shared_preferences/shared_preferences.dart';
 class FootballMatch {
   final String title;
   final String time;
-  final String channelName;
-  final String channelId;
-  final String streamId;
+  List<Map<String, dynamic>> channels; // REMOVIDO O FINAL AQUI
   final String groupName;
-  final bool isLive;
 
   FootballMatch({
     required this.title,
     required this.time,
-    required this.channelName,
-    required this.channelId,
-    required this.streamId,
+    required this.channels,
     required this.groupName,
-    required this.isLive,
   });
 }
 
 class FootballRepository {
   final EpgXmlRepository _epgRepo = EpgXmlRepository();
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
+
+  final List<String> _adultKeywords = [
+    'adulto',
+    'xxx',
+    'porn',
+    'sex',
+    'sexy',
+    '18+',
+    'erotic',
+    'brazzers',
+    'playboy',
+    'for man',
+    'redtraffic',
+    'blowjob',
+    'milf',
+    'hentai',
+    'shemale',
+    'fetish',
+    'bdsm',
+    'hardcore',
+    'onlyfans'
+  ];
+
+  bool _isAdultContent(String text) {
+    final lower = text.toLowerCase();
+    return _adultKeywords.any((k) => lower.contains(k));
+  }
 
   Future<Map<String, List<FootballMatch>>> fetchMatches() async {
     final prefs = await SharedPreferences.getInstance();
@@ -35,7 +56,7 @@ class FootballRepository {
 
     if (server.endsWith('/')) server = server.substring(0, server.length - 1);
 
-    await _epgRepo.loadEpg();
+    await _epgRepo.loadEpg(forceRefresh: false);
 
     final catRes = await http.get(
         Uri.parse(
@@ -53,14 +74,16 @@ class FootballRepository {
         headers: headers);
     final channels = json.decode(chRes.body) as List;
 
-    Map<String, List<FootballMatch>> matchesByGroup = {};
+    Map<String, FootballMatch> matchMap = {};
 
     for (var ch in channels) {
       final channelName = ch['name']?.toString() ?? '';
       final categoryId = ch['category_id']?.toString() ?? '';
+      final categoryName = catMap[categoryId] ?? '';
 
-      // Ignora canais que obviamente não são de esporte
-      if (channelName.toLowerCase().contains('adulto')) continue;
+      if (ch['is_adult']?.toString() == '1' ||
+          _isAdultContent(channelName) ||
+          _isAdultContent(categoryName)) continue;
 
       final program = _epgRepo.getCurrentProgram(
         epgChannelId: ch['epg_channel_id']?.toString(),
@@ -71,54 +94,59 @@ class FootballRepository {
         String title = program.title;
         final titleLower = title.toLowerCase();
 
-        // Verifica se é jogo
-        bool isMatch = titleLower.contains(' x ') ||
-            titleLower.contains(' vs ') ||
-            titleLower.contains(' x') ||
-            titleLower.contains('futebol:');
+        bool isMatch =
+            (titleLower.contains(' x ') || titleLower.contains(' vs ')) &&
+                !_isAdultContent(title);
 
         if (isMatch) {
-          // Limpeza do título (ex: "Bologna x Roma - Campeonato Italiano : Bologna x Roma" -> "Bologna x Roma")
-          if (title.contains(' - ')) {
+          if (title.contains(' - '))
             title = title.split(' - ').first.trim();
-          } else if (title.contains(':')) {
-            title = title.split(':').first.trim();
-          }
+          else if (title.contains(':')) title = title.split(':').first.trim();
 
-          // Tenta descobrir o nome do Campeonato a partir do título original
-          String groupName = catMap[categoryId] ?? 'Outros Esportes';
+          String groupName = categoryName;
 
-          // Se o título original tinha "Campeonato Italiano", usamos ele como agrupador
-          final originalTitleLower = program.title.toLowerCase();
-          if (originalTitleLower.contains('campeonato')) {
-            // Extrai o texto depois da palavra campeonato
-            final match = RegExp(r'campeonato[^:,-]*', caseSensitive: false)
-                .firstMatch(program.title);
-            if (match != null) {
-              groupName = match.group(0)!.trim().toUpperCase();
-            }
-          }
-
-          final match = FootballMatch(
-            title: title,
-            time: program.startFormatted,
-            channelName: channelName,
-            channelId: categoryId,
-            streamId: ch['stream_id'].toString(),
-            groupName: groupName,
-            isLive: true,
-          );
-
-          if (!matchesByGroup.containsKey(groupName))
-            matchesByGroup[groupName] = [];
-
-          // Evita duplicar o mesmo jogo no mesmo canal (ex: [H265])
-          if (!matchesByGroup[groupName]!.any((m) =>
-              m.title == match.title && m.channelName == match.channelName)) {
-            matchesByGroup[groupName]!.add(match);
+          if (matchMap.containsKey(title)) {
+            matchMap[title]!.channels.add(ch);
+          } else {
+            matchMap[title] = FootballMatch(
+              title: title,
+              time: program.startFormatted,
+              channels: [ch],
+              groupName: groupName,
+            );
           }
         }
       }
+    }
+
+    final List<FootballMatch> finalMatches = [];
+
+    for (var match in matchMap.values) {
+      // Ordena: FHD primeiro, depois HD, depois SD
+      match.channels.sort((a, b) {
+        String nameA = a['name'].toString().toUpperCase();
+        String nameB = b['name'].toString().toUpperCase();
+
+        int scoreA = nameA.contains('FHD')
+            ? 3
+            : (nameA.contains('HD') ? 2 : (nameA.contains('SD') ? 1 : 0));
+        int scoreB = nameB.contains('FHD')
+            ? 3
+            : (nameB.contains('HD') ? 2 : (nameB.contains('SD') ? 1 : 0));
+
+        return scoreB.compareTo(scoreA);
+      });
+
+      // Pega apenas os 3 primeiros
+      match.channels = match.channels.take(3).toList();
+      finalMatches.add(match);
+    }
+
+    Map<String, List<FootballMatch>> matchesByGroup = {};
+    for (var match in finalMatches) {
+      if (!matchesByGroup.containsKey(match.groupName))
+        matchesByGroup[match.groupName] = [];
+      matchesByGroup[match.groupName]!.add(match);
     }
 
     return matchesByGroup;

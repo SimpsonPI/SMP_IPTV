@@ -20,7 +20,8 @@ dependencies:
   url_launcher: ^6.3.2
   xml: ^6.6.1
   flutter_dotenv: ^5.1.0
-  screen_brightness: ^2.1.12
+  screen_brightness: ^2.1.6
+  audioplayers: ^6.0.0
 
 dev_dependencies:
   flutter_test:
@@ -31,3 +32,4 @@ flutter:
   uses-material-design: true
   assets:
     - .env
+    - assets/audio/abertura.mp3

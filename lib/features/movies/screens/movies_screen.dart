@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/storage/parental_control_service.dart';
-import 'package:iptv_player/core/storage/favorites_service.dart'; // IMPORT DOS FAVORITOS
+import 'package:iptv_player/core/storage/favorites_service.dart';
 
 class MoviesScreen extends StatefulWidget {
   final String server;
@@ -26,7 +26,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
   List<dynamic> categories = [];
   List<dynamic> movies = [];
   List<dynamic> filteredMovies = [];
-  List<String> favoriteIds = []; // LISTA DE FAVORITOS
+  List<String> favoriteIds = [];
   bool loading = true;
   String selectedCategoryId = 'all';
   final TextEditingController _searchController = TextEditingController();
@@ -102,10 +102,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
 
       _cacheCategories = [
         {'category_id': 'all', 'category_name': 'Todos'},
-        {
-          'category_id': 'favorites',
-          'category_name': '⭐ Favoritos'
-        }, // ABA DE FAVORITOS
+        {'category_id': 'favorites', 'category_name': '⭐ Favoritos'},
         ...safeCats,
         {'category_id': 'adultos', 'category_name': '🔞 Adultos'}
       ];
@@ -130,7 +127,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
       _searchController.clear();
     });
 
-    // SE FOR FAVORITOS, PEGA TODOS OS FILMES E FILTRA
     if (catId == 'favorites') {
       final res = await http.get(
           Uri.parse(
@@ -435,7 +431,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                                               isLive: false)));
                                                 }),
                                             const SizedBox(width: 12),
-                                            // BOTÃO DE FAVORITO NA TELA DE DETALHES
                                             IconButton(
                                                 style: IconButton.styleFrom(
                                                     backgroundColor: Colors.grey
@@ -455,11 +450,8 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                                   await _toggleFavorite(
                                                       m['stream_id']
                                                           .toString());
-                                                  if (mounted)
-                                                    setState(
-                                                        () {}); // Atualiza a tela para mudar o coração
-                                                  Navigator.pop(
-                                                      context); // Fecha e reabre para atualizar o estado visual
+                                                  if (mounted) setState(() {});
+                                                  Navigator.pop(context);
                                                   _showMovieDetails(m);
                                                 }),
                                           ])
@@ -548,51 +540,58 @@ class _MoviesScreenState extends State<MoviesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bg,
-      body: Column(children: [
-        Padding(
+      body: Column(
+        children: [
+          Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
-                controller: _searchController,
-                onChanged: _filterMovies,
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                    hintText: 'Buscar em filmes...',
-                    hintStyle: const TextStyle(color: Colors.grey),
-                    prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                    filled: true,
-                    fillColor: panel,
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(30),
-                        borderSide: BorderSide.none)))),
-        SizedBox(
+              controller: _searchController,
+              onChanged: _filterMovies,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Buscar em filmes...',
+                hintStyle: const TextStyle(color: Colors.grey),
+                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                filled: true,
+                fillColor: panel,
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(30),
+                    borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          SizedBox(
             height: 50,
             child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: categories.length,
-                itemBuilder: (ctx, i) {
-                  final cat = categories[i];
-                  bool isSelected =
-                      selectedCategoryId == cat['category_id'].toString();
-                  return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                          label: Text(cat['category_name'],
-                              style: TextStyle(
-                                  color:
-                                      isSelected ? Colors.white : Colors.grey,
-                                  fontSize: 12)),
-                          selected: isSelected,
-                          selectedColor: orange,
-                          backgroundColor: panel,
-                          showCheckmark: false,
-                          side: BorderSide(
-                              color: isSelected ? orange : Colors.white12),
-                          onSelected: (_) =>
-                              _loadMovies(cat['category_id'].toString())));
-                })),
-        const SizedBox(height: 8),
-        Expanded(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: categories.length,
+              itemBuilder: (ctx, i) {
+                final cat = categories[i];
+                bool isSelected =
+                    selectedCategoryId == cat['category_id'].toString();
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(cat['category_name'],
+                        style: TextStyle(
+                            color: isSelected ? Colors.white : Colors.grey,
+                            fontSize: 12)),
+                    selected: isSelected,
+                    selectedColor: orange,
+                    backgroundColor: panel,
+                    showCheckmark: false,
+                    side:
+                        BorderSide(color: isSelected ? orange : Colors.white12),
+                    onSelected: (_) =>
+                        _loadMovies(cat['category_id'].toString()),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
             child: loading
                 ? Center(child: CircularProgressIndicator(color: orange))
                 : filteredMovies.isEmpty
@@ -600,51 +599,63 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         child: Text('Nenhum filme encontrado.',
                             style: TextStyle(color: Colors.grey)))
                     : GridView.builder(
-  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-  // REMOVIDO O 'const' E ADICIONADA A LÓGICA RESPONSIVA
-  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-    maxCrossAxisExtent: MediaQuery.of(context).size.width < 800 ? 110 : 160, 
-    childAspectRatio: 0.60,
-    crossAxisSpacing: MediaQuery.of(context).size.width < 800 ? 8 : 12, // Espaçamento menor no celular
-    mainAxisSpacing: MediaQuery.of(context).size.width < 800 ? 12 : 16, // Espaçamento menor no celular
-  ),
-  itemCount: filteredMovies.length,
-  itemBuilder: (ctx, i) {
-    final m = filteredMovies[i];
-    return InkWell(
-      onTap: () => _showMovieDetails(m),
-      borderRadius: BorderRadius.circular(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                m['stream_icon'] ?? '',
-                fit: BoxFit.cover,
-                width: double.infinity,
-                cacheWidth: MediaQuery.of(context).size.width < 800 ? 110 : 160, // Otimiza a imagem também
-                errorBuilder: (_, __, ___) => Container(
-                  color: panel,
-                  child: const Icon(Icons.movie, color: Colors.grey),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            m['name'] ?? '',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-            ),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent:
+                              MediaQuery.of(context).size.width < 800
+                                  ? 110
+                                  : 160,
+                          childAspectRatio: 0.60,
+                          crossAxisSpacing:
+                              MediaQuery.of(context).size.width < 800 ? 8 : 12,
+                          mainAxisSpacing:
+                              MediaQuery.of(context).size.width < 800 ? 12 : 16,
+                        ),
+                        itemCount: filteredMovies.length,
+                        itemBuilder: (ctx, i) {
+                          final m = filteredMovies[i];
+                          return InkWell(
+                            onTap: () => _showMovieDetails(m),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.network(
+                                      m['stream_icon'] ?? '',
+                                      fit: BoxFit.cover,
+                                      width: double.infinity,
+                                      cacheWidth:
+                                          MediaQuery.of(context).size.width <
+                                                  800
+                                              ? 110
+                                              : 160,
+                                      errorBuilder: (_, __, ___) => Container(
+                                          color: panel,
+                                          child: const Icon(Icons.movie,
+                                              color: Colors.grey)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(m['name'] ?? '',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
           ),
         ],
       ),
     );
-  },
-),
+  }
+}

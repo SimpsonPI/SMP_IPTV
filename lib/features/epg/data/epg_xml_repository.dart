@@ -20,7 +20,35 @@ class EpgXmlRepository {
   static Map<String, List<EpgProgramItem>>? _cacheEpg;
   static Map<String, String> _channelMap = {};
 
-  // NOVO: Adicionado o forceRefresh para limpar o cache quando o usuário clicar em atualizar
+  // CONVERSÃO BLINDADA: Lê UTC do XMLTV e transforma no horário local (Brasília)
+  DateTime _parseXmltvDate(String dateStr) {
+    try {
+      String clean = dateStr.replaceAll(' ', ''); // Remove espaços
+      if (clean.length >= 14) {
+        String yyyy = clean.substring(0, 4);
+        String mm = clean.substring(4, 6);
+        String dd = clean.substring(6, 8);
+        String hh = clean.substring(8, 10);
+        String min = clean.substring(10, 12);
+        String ss = clean.substring(12, 14);
+
+        String offset = '+00:00'; // Padrão UTC
+        if (clean.length >= 19) {
+          String rawOffset = clean.substring(14); // Pega o +0000
+          offset =
+              '${rawOffset.substring(0, 3)}:${rawOffset.substring(3)}'; // Vira +00:00
+        }
+
+        // Monta a string ISO 8601 e converte para o fuso local do aparelho
+        final isoString = "${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}${offset}";
+        return DateTime.parse(isoString).toLocal();
+      }
+    } catch (e) {
+      print('Erro ao converter data: $e');
+    }
+    return DateTime.now();
+  }
+
   Future<bool> loadEpg({bool forceRefresh = false}) async {
     if (!forceRefresh && _cacheEpg != null && _cacheEpg!.isNotEmpty)
       return true;
@@ -41,7 +69,6 @@ class EpgXmlRepository {
         final document = XmlDocument.parse(response.body);
         final Map<String, List<EpgProgramItem>> epgMap = {};
 
-        // Mapeia IDs dos canais
         for (var channel in document.findAllElements('channel')) {
           final id = channel.getAttribute('id') ?? '';
           final displayName =
@@ -49,7 +76,6 @@ class EpgXmlRepository {
           _channelMap[id.toLowerCase()] = displayName.toLowerCase();
         }
 
-        // Lê a programação
         for (var programme in document.findAllElements('programme')) {
           final channelId = programme.getAttribute('channel') ?? '';
           final startStr = programme.getAttribute('start') ?? '';
@@ -62,11 +88,8 @@ class EpgXmlRepository {
             final channelName = _channelMap[channelId.toLowerCase()]!;
             if (!epgMap.containsKey(channelName)) epgMap[channelName] = [];
 
-            // AQUI ESTÁ A CORREÇÃO DO FUSO HORÁRIO: Converter de UTC para Local
-            DateTime startDt =
-                DateTime.tryParse(startStr)?.toLocal() ?? DateTime.now();
-            DateTime stopDt =
-                DateTime.tryParse(stopStr)?.toLocal() ?? DateTime.now();
+            DateTime startDt = _parseXmltvDate(startStr);
+            DateTime stopDt = _parseXmltvDate(stopStr);
 
             String horaInicio =
                 '${startDt.hour.toString().padLeft(2, '0')}:${startDt.minute.toString().padLeft(2, '0')}';
@@ -115,6 +138,6 @@ class EpgXmlRepository {
         return p;
       }
     }
-    return programs.first; // Fallback
+    return programs.first;
   }
 }

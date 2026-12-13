@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:iptv_player/features/dashboard/screens/main_layout_screen.dart';
 import 'package:iptv_player/features/settings/screens/settings_screen.dart';
 
@@ -17,9 +19,14 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _scaleAnimation;
   late Animation<double> _blurAnimation;
 
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  bool _canNavigate = false; // Controle de segurança
+
   @override
   void initState() {
     super.initState();
+
+    // 1. INICIA A ANIMAÇÃO
     _controller = AnimationController(
         vsync: this, duration: const Duration(milliseconds: 3000));
     _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
@@ -35,17 +42,47 @@ class _SplashScreenState extends State<SplashScreen>
             parent: _controller,
             curve: const Interval(0.0, 0.6, curve: Curves.easeOut)));
     _controller.forward();
+
+    // 2. TOCA O ÁUDIO E ESPERA ELE TERMINAR
+    _tocarAudioControlado();
+  }
+
+  Future<void> _tocarAudioControlado() async {
+    try {
+      // Prepara o player para minimizar o delay
+      await _audioPlayer.setReleaseMode(ReleaseMode.stop);
+      await _audioPlayer.play(AssetSource('audio/abertura.mp3'));
+
+      // Fica ouvindo até o áudio terminar
+      _audioPlayer.onPlayerComplete.listen((event) {
+        _podeNavegar();
+      });
+    } catch (e) {
+      // Se der erro no áudio, não trava a abertura
+      _podeNavegar();
+    }
+  }
+
+  // Função que garante que o app não vai travar se o áudio falhar ou for longo demais
+  void _podeNavegar() async {
+    if (_canNavigate) return;
+    _canNavigate = true;
+
+    // Aguarda o tempo da animação (3 segundos) antes de navegar
+    await Future.delayed(const Duration(seconds: 3));
+
+    if (!mounted) return;
     _navegar();
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _audioPlayer.dispose();
     super.dispose();
   }
 
   Future<void> _navegar() async {
-    await Future.delayed(const Duration(seconds: 3));
     final prefs = await SharedPreferences.getInstance();
     final server = prefs.getString('server') ?? prefs.getString('url') ?? '';
     final username = prefs.getString('username') ?? '';
@@ -90,15 +127,14 @@ class _SplashScreenState extends State<SplashScreen>
                       sigmaX: _blurAnimation.value,
                       sigmaY: _blurAnimation.value),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 24.0), // Margem para não colar nas bordas
+                    padding: const EdgeInsets.symmetric(horizontal: 24.0),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
                         'SMP IPTV',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 80, // Tamanho base, o FittedBox ajusta
+                          fontSize: 80,
                           fontWeight: FontWeight.w900,
                           color: Colors.white,
                           letterSpacing: 4,

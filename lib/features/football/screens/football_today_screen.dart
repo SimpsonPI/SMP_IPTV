@@ -26,7 +26,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
     _loadMatches();
   }
 
-  Future<void> _loadMatches({bool forceRefresh = false}) async {
+  Future<void> _loadMatches() async {
     setState(() => _loading = true);
     final res = await _repo.fetchMatches();
     if (!mounted) return;
@@ -34,6 +34,23 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
       _matchesByGroup = res;
       _loading = false;
     });
+  }
+
+  Future<void> _assistir(String streamId, String title) async {
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlayerScreen(
+          channelName: title,
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+          streamId: streamId,
+          isLive: true,
+        ),
+      ),
+    );
   }
 
   @override
@@ -52,12 +69,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         actions: [
           IconButton(
               icon: Icon(Icons.refresh, color: orange),
-              onPressed: _loading
-                  ? null
-                  : () {
-                      // Aqui, ao clicar em atualizar, forçamos o download do EPG novo
-                      _loadMatches(forceRefresh: true);
-                    }),
+              onPressed: _loading ? null : _loadMatches),
         ],
       ),
       body: _loading
@@ -90,42 +102,59 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
                                   margin: const EdgeInsets.only(bottom: 8),
                                   shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(8)),
-                                  child: ListTile(
-                                    leading: const Icon(Icons.sports_soccer,
-                                        color: Colors.green, size: 30),
-                                    title: Text(m.title,
-                                        style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 15)),
-                                    subtitle: Text(
-                                        '${m.channelName} • ${m.time}',
-                                        style: const TextStyle(
-                                            color: Colors.grey)),
-                                    trailing: ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: orange,
-                                        foregroundColor: Colors.white,
-                                        shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(6)),
-                                      ),
-                                      onPressed: () {
-                                        Navigator.push(
-                                          context,
-                                          MaterialPageRoute(
-                                            builder: (_) => PlayerScreen(
-                                              channelName: m.channelName,
-                                              server: widget.server,
-                                              username: widget.username,
-                                              password: widget.password,
-                                              streamId: m.streamId,
-                                              isLive: true,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16.0),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Expanded(
+                                              child: Text(m.title,
+                                                  style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 16)),
                                             ),
-                                          ),
-                                        );
-                                      },
-                                      child: const Text('Assistir'),
+                                            Text(m.time,
+                                                style: TextStyle(
+                                                    color: orange,
+                                                    fontWeight:
+                                                        FontWeight.bold)),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 12),
+                                        // BOTÕES DE CANAIS (MÁXIMO 3, JÁ FILTRADOS)
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: m.channels.map((ch) {
+                                            return ElevatedButton.icon(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor:
+                                                    Colors.deepOrange,
+                                                foregroundColor: Colors.white,
+                                                shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6)),
+                                              ),
+                                              icon: const Icon(Icons.play_arrow,
+                                                  size: 18),
+                                              label: Text(ch['name'],
+                                                  style: const TextStyle(
+                                                      fontSize: 12)),
+                                              onPressed: () => _assistir(
+                                                  ch['stream_id'].toString(),
+                                                  m.title),
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ))
