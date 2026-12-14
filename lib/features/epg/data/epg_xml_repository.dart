@@ -1,4 +1,5 @@
-﻿import 'package:http/http.dart' as http;
+﻿import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
+import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,34 +21,6 @@ class EpgXmlRepository {
   static Map<String, List<EpgProgramItem>>? _cacheEpg;
   static Map<String, String> _channelMap = {};
 
-  // CONVERSÃO BLINDADA: Lê UTC do XMLTV e transforma no horário local (Brasília)
-  DateTime _parseXmltvDate(String dateStr) {
-    try {
-      String clean = dateStr.replaceAll(' ', ''); // Remove espaços
-      if (clean.length >= 14) {
-        String yyyy = clean.substring(0, 4);
-        String mm = clean.substring(4, 6);
-        String dd = clean.substring(6, 8);
-        String hh = clean.substring(8, 10);
-        String min = clean.substring(10, 12);
-        String ss = clean.substring(12, 14);
-
-        String offset = '+00:00'; // Padrão UTC
-        if (clean.length >= 19) {
-          String rawOffset = clean.substring(14); // Pega o +0000
-          offset =
-              '${rawOffset.substring(0, 3)}:${rawOffset.substring(3)}'; // Vira +00:00
-        }
-
-        // Monta a string ISO 8601 e converte para o fuso local do aparelho
-        final isoString = "${yyyy}-${mm}-${dd}T${hh}:${min}:${ss}${offset}";
-        return DateTime.parse(isoString).toLocal();
-      }
-    } catch (e) {
-      print('Erro ao converter data: $e');
-    }
-    return DateTime.now();
-  }
 
   Future<bool> loadEpg({bool forceRefresh = false}) async {
     if (!forceRefresh && _cacheEpg != null && _cacheEpg!.isNotEmpty)
@@ -88,8 +61,8 @@ class EpgXmlRepository {
             final channelName = _channelMap[channelId.toLowerCase()]!;
             if (!epgMap.containsKey(channelName)) epgMap[channelName] = [];
 
-            DateTime startDt = _parseXmltvDate(startStr);
-            DateTime stopDt = _parseXmltvDate(stopStr);
+            DateTime startDt = EpgTimeParser.parse(startStr);
+            DateTime stopDt = EpgTimeParser.parse(stopStr);
 
             String horaInicio =
                 '${startDt.hour.toString().padLeft(2, '0')}:${startDt.minute.toString().padLeft(2, '0')}';
@@ -141,3 +114,4 @@ class EpgXmlRepository {
     return programs.first;
   }
 }
+
