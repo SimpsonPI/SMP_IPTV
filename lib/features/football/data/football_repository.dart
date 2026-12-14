@@ -1,4 +1,5 @@
-﻿import 'package:iptv_player/features/football/data/channel_ranker.dart';
+﻿import 'package:iptv_player/features/football/data/match_detector.dart';
+import 'package:iptv_player/features/football/data/channel_ranker.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:http/http.dart' as http;
@@ -65,33 +66,7 @@ class FootballRepository {
         channelName: channelName,
       );
 
-      if (program != null) {
-        String title = program.title;
-        final titleLower = title.toLowerCase();
-
-        bool isMatch =
-            (titleLower.contains(' x ') || titleLower.contains(' vs ')) &&
-                !AdultFilter.isAdult(title);
-
-        if (isMatch) {
-          if (title.contains(' - '))
-            title = title.split(' - ').first.trim();
-          else if (title.contains(':')) title = title.split(':').first.trim();
-
-          String groupName = categoryName;
-
-          if (matchMap.containsKey(title)) {
-            matchMap[title]!.channels.add(ch);
-          } else {
-            matchMap[title] = FootballMatch(
-              title: title,
-              time: program.startFormatted,
-              channels: [ch],
-              groupName: groupName,
-            );
-          }
-        }
-      }
+      if (program != null && MatchDetector.isMatch(program.title)) {         final title = MatchDetector.cleanTitle(program.title);         String groupName = categoryName;                if (matchMap.containsKey(title)) {           matchMap[title]!.channels.add(ch);         } else {           matchMap[title] = FootballMatch(             title: title,             time: program.startFormatted,             channels: [ch],             groupName: groupName,           );         }       }
     }
 
     final List<FootballMatch> finalMatches = [];
