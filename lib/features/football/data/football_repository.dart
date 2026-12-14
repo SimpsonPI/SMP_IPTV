@@ -1,4 +1,6 @@
-﻿import 'package:iptv_player/features/football/data/match_detector.dart';
+﻿export 'package:iptv_player/features/football/data/football_models.dart';
+import 'package:iptv_player/features/football/data/football_models.dart';
+import 'package:iptv_player/features/football/data/match_detector.dart';
 import 'package:iptv_player/features/football/data/channel_ranker.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
@@ -6,19 +8,6 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class FootballMatch {
-  final String title;
-  final String time;
-  List<Map<String, dynamic>> channels; // REMOVIDO O FINAL AQUI
-  final String groupName;
-
-  FootballMatch({
-    required this.title,
-    required this.time,
-    required this.channels,
-    required this.groupName,
-  });
-}
 
 class FootballRepository {
   final EpgXmlRepository _epgRepo = EpgXmlRepository();
