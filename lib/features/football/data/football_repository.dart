@@ -1,4 +1,5 @@
-﻿import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
+﻿import 'package:iptv_player/core/utils/adult_filter.dart';
+import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,33 +21,6 @@ class FootballMatch {
 class FootballRepository {
   final EpgXmlRepository _epgRepo = EpgXmlRepository();
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
-
-  final List<String> _adultKeywords = [
-    'adulto',
-    'xxx',
-    'porn',
-    'sex',
-    'sexy',
-    '18+',
-    'erotic',
-    'brazzers',
-    'playboy',
-    'for man',
-    'redtraffic',
-    'blowjob',
-    'milf',
-    'hentai',
-    'shemale',
-    'fetish',
-    'bdsm',
-    'hardcore',
-    'onlyfans'
-  ];
-
-  bool _isAdultContent(String text) {
-    final lower = text.toLowerCase();
-    return _adultKeywords.any((k) => lower.contains(k));
-  }
 
   Future<Map<String, List<FootballMatch>>> fetchMatches() async {
     final prefs = await SharedPreferences.getInstance();
@@ -82,8 +56,8 @@ class FootballRepository {
       final categoryName = catMap[categoryId] ?? '';
 
       if (ch['is_adult']?.toString() == '1' ||
-          _isAdultContent(channelName) ||
-          _isAdultContent(categoryName)) continue;
+          AdultFilter.isAdult(channelName) ||
+          AdultFilter.isAdult(categoryName)) continue;
 
       final program = _epgRepo.getCurrentProgram(
         epgChannelId: ch['epg_channel_id']?.toString(),
@@ -96,7 +70,7 @@ class FootballRepository {
 
         bool isMatch =
             (titleLower.contains(' x ') || titleLower.contains(' vs ')) &&
-                !_isAdultContent(title);
+                !AdultFilter.isAdult(title);
 
         if (isMatch) {
           if (title.contains(' - '))
@@ -152,3 +126,4 @@ class FootballRepository {
     return matchesByGroup;
   }
 }
+
