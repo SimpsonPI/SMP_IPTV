@@ -1,4 +1,5 @@
-﻿import 'package:iptv_player/features/player/widgets/player_background.dart';
+﻿import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
+import 'package:iptv_player/features/player/widgets/player_background.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
@@ -282,27 +283,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
             Center(child: Video(controller: controller)),
 
             // 3. INDICADOR DE VOLUME / BRILHO
-            if (_showVolumeIndicator || _showBrightnessIndicator)
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                      color: Colors.black54,
-                      borderRadius: BorderRadius.circular(12)),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(
-                        _showVolumeIndicator
-                            ? Icons.volume_up
-                            : Icons.brightness_6,
-                        color: Colors.white,
-                        size: 40),
-                    Text(
-                        '${((_showVolumeIndicator ? _volume : _brightness) * 100).toInt()}%',
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 20)),
-                  ]),
-                ),
-              ),
+            PlayerStatusOverlay(
+              showVolume: _showVolumeIndicator,
+              showBrightness: _showBrightnessIndicator,
+              volume: _volume,
+              brightness: _brightness,
+            ),
 
             // 4. CONTROLES
             if (_controlsVisible) ...[
