@@ -1,4 +1,5 @@
-﻿import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
+﻿import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
+import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
 import 'package:iptv_player/features/player/widgets/player_background.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -292,31 +293,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
             // 4. CONTROLES
             if (_controlsVisible) ...[
-              Positioned(
-                top: 20,
-                left: 20,
-                right: 20,
-                child: Row(children: [
-                  ClipRRect(
-                      borderRadius: BorderRadius.circular(30),
-                      child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                          child: Container(
-                              color: Colors.black45,
-                              child: IconButton(
-                                  icon: const Icon(Icons.arrow_back,
-                                      color: Colors.white),
-                                  onPressed: () => Navigator.pop(context))))),
-                  const SizedBox(width: 16),
-                  Expanded(
-                      child: Text(titulo,
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis)),
-                ]),
+              PlayerTopBar(
+                title: titulo,
+                onBack: () => Navigator.pop(context),
               ),
               Positioned(
                 bottom: 0,
