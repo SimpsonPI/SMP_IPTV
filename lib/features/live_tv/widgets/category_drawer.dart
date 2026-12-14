@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 class CategoryDrawer extends StatelessWidget {
   final List<dynamic> categories;
@@ -17,7 +17,7 @@ class CategoryDrawer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Drawer(
-      backgroundColor: const Color(0xFF1E1E1E),
+      backgroundColor: const Color(0xFF552700),
       child: SafeArea(
         child: loading
             ? const Center(
@@ -48,3 +48,4 @@ class CategoryDrawer extends StatelessWidget {
     );
   }
 }
+

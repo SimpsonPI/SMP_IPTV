@@ -35,7 +35,7 @@ class ChannelList extends StatelessWidget {
               hintStyle: const TextStyle(color: Colors.grey),
               prefixIcon: const Icon(Icons.search, color: Colors.grey),
               filled: true,
-              fillColor: const Color(0xFF2A2A2A),
+              fillColor: const Color(0xFF662E00),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: BorderSide.none,
@@ -91,3 +91,4 @@ class ChannelList extends StatelessWidget {
     );
   }
 }
+

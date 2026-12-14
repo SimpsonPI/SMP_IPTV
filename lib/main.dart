@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:iptv_player/features/splash/splash_screen.dart';
@@ -24,9 +24,9 @@ class IPTVPlayerApp extends StatelessWidget {
           seedColor: Colors.deepOrange,
           brightness: Brightness.dark,
         ),
-        scaffoldBackgroundColor: const Color(0xFF121212),
+        scaffoldBackgroundColor: const Color(0xFF3F1D00),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF1E1E1E),
+          backgroundColor: Color(0xFF552700),
           elevation: 0,
           centerTitle: true,
           iconTheme: IconThemeData(color: Colors.deepOrange),
@@ -37,7 +37,7 @@ class IPTVPlayerApp extends StatelessWidget {
           ),
         ),
         cardTheme: CardThemeData(
-          color: const Color(0xFF1E1E1E),
+          color: const Color(0xFF552700),
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -49,3 +49,4 @@ class IPTVPlayerApp extends StatelessWidget {
     );
   }
 }
+

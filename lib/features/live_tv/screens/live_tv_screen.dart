@@ -1,4 +1,4 @@
-import 'package:iptv_player/features/live_tv/widgets/category_drawer.dart';
+﻿import 'package:iptv_player/features/live_tv/widgets/category_drawer.dart';
 import 'package:iptv_player/features/live_tv/widgets/category_sidebar.dart';
 import 'package:iptv_player/features/live_tv/widgets/channel_list.dart';
 import 'package:flutter/material.dart';
@@ -34,8 +34,8 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ParentalControlService _parental = ParentalControlService();
 
-  final Color bgColor = const Color(0xFF121212);
-  final Color panelColor = const Color(0xFF1E1E1E);
+  final Color bgColor = const Color(0xFF3F1D00);
+  final Color panelColor = const Color(0xFF552700);
   final Color orangeColor = Colors.deepOrange;
 
   @override
@@ -62,9 +62,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       setState(() {
         categories = [
           {'category_id': 'all', 'category_name': 'Todos'},
-          {'category_id': 'favorites', 'category_name': 'Ã¢Â­Â Favoritos'},
+          {'category_id': 'favorites', 'category_name': 'Favoritos'},
           ...safeCats,
-          {'category_id': 'adultos', 'category_name': 'Ã°Å¸â€Å¾ Adultos'}
+          {'category_id': 'adultos', 'category_name': 'Adultos'}
         ];
         loadingCategories = false;
       });
@@ -260,3 +260,5 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     );
   }
 }
+
+

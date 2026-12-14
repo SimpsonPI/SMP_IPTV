@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 class CategorySidebar extends StatelessWidget {
   final List<dynamic> categories;
@@ -18,7 +18,7 @@ class CategorySidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 220,
-      color: const Color(0xFF1E1E1E),
+      color: const Color(0xFF552700),
       child: loading
           ? const Center(
               child: CircularProgressIndicator(color: Colors.deepOrange))
@@ -44,3 +44,4 @@ class CategorySidebar extends StatelessWidget {
     );
   }
 }
+

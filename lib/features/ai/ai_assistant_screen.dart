@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -183,8 +183,8 @@ REGRAS OBRIGATÓRIAS:
 
   @override
   Widget build(BuildContext context) {
-    final Color bg = const Color(0xFF121212);
-    final Color panel = const Color(0xFF1E1E1E);
+    final Color bg = const Color(0xFF3F1D00);
+    final Color panel = const Color(0xFF552700);
     final Color orange = Colors.deepOrange;
 
     return Scaffold(
@@ -266,7 +266,7 @@ REGRAS OBRIGATÓRIAS:
                       hintText: 'Ex: Onde passa o jogo do Flamengo?',
                       hintStyle: const TextStyle(color: Colors.grey),
                       filled: true,
-                      fillColor: const Color(0xFF2A2A2A),
+                      fillColor: const Color(0xFF662E00),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(30),
                         borderSide: BorderSide.none,
@@ -292,3 +292,4 @@ REGRAS OBRIGATÓRIAS:
     );
   }
 }
+

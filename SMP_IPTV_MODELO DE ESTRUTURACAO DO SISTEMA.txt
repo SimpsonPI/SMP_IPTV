@@ -1,0 +1,92 @@
+🛠 Tecnologias
+Flutter
+yaml
+Flutter 3.x
+Dart 3.x
+Dependências
+yaml
+http
+provider
+shared_preferences
+media_kit
+media_kit_video
+media_kit_libs_video
+flutter_dotenv
+audioplayers
+screen_brightness
+url_launcher
+xml
+intl
+APIs externas
+Xtream Codes API (do provedor) — login, categorias, canais, VOD, séries, XMLTV
+
+ESPN — site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard
+(jogos de hoje, placares, campeonatos)
+
+Google Gemini — generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest
+(assistente SMP)
+
+🔐 Segurança
+Credenciais salvas localmente (shared_preferences)
+
+API key do Gemini em .env (fora do Git via .gitignore)
+
+PIN do controle dos pais em shared_preferences
+
+Comunicação via HTTPS quando o provedor oferece
+
+Detecção de conteúdo adulto centralizada (um único ponto para ajuste)
+
+⚙ Instalação
+Clonar
+bash
+git clone https://github.com/SimpsonPI/SMP_IPTV.git
+cd SMP_IPTV
+Configurar .env
+text
+GEMINI_API_KEY=sua_chave_do_google_ai_studio
+O .env não vai para o repositório (protegido pelo .gitignore).
+
+Dependências
+bash
+flutter pub get
+Rodar no Windows
+bash
+flutter run -d windows
+Rodar no Android (debug)
+bash
+flutter run -d android
+📦 Gerar APK
+bash
+flutter build apk --release
+Arquivo em: build/app/outputs/flutter-apk/app-release.apk
+
+Gerar Windows (Release)
+bash
+flutter build windows
+Arquivo em: build/windows/x64/runner/Release/iptv_player.exe
+(levar a pasta Release inteira — depende das DLLs ao lado)
+
+🧪 Verificação
+bash
+flutter analyze
+Meta: 0 errors, 0 warnings. Os info remanescentes são cosméticos
+(withOpacity deprecated, curly_braces, avoid_print) e podem ser
+limpinhos em uma rodada futura.
+
+🎯 Roadmap
+Feito
+☑ Login Xtream Codes
+☑ Suporte M3U
+☑ Categorias, canais, busca
+☑ EPG XMLTV com fuso horário local
+☑ Futebol com ESPN + EPG e diferenciação ao vivo/previsto
+☑ Player com gestos (volume, brilho, avanço)
+☑ Legendas
+☑ Favoritos (live, filmes, séries)
+☑ Controle dos pais com PIN
+☑ Splash animada com áudio
+☑ Assistente de IA (Gemini + ESPN)
+☑ Tema laranja escuro
+☑ Refatoração em features / core
+☑ Android e Windows

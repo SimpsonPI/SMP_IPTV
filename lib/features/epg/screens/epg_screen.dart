@@ -27,8 +27,8 @@ class _EpgScreenState extends State<EpgScreen> {
   bool _xmlEpgReady = false;
 
   final Color orangeColor = Colors.deepOrange;
-  final Color bgColor = const Color(0xFF121212);
-  final Color panelColor = const Color(0xFF1E1E1E);
+  final Color bgColor = const Color(0xFF3F1D00);
+  final Color panelColor = const Color(0xFF552700);
 
   final List<String> adultKeywords = [
     'adulto',
@@ -213,7 +213,7 @@ class _EpgScreenState extends State<EpgScreen> {
                                                     const EdgeInsets.all(8),
                                                 decoration: BoxDecoration(
                                                     color:
-                                                        const Color(0xFF2A2A2A),
+                                                        const Color(0xFF662E00),
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                             6),
@@ -261,3 +261,4 @@ class _EpgScreenState extends State<EpgScreen> {
     );
   }
 }
+

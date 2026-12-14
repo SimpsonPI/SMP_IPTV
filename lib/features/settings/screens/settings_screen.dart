@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iptv_player/features/settings/screens/parental_control_screen.dart';
 import 'package:iptv_player/features/dashboard/screens/main_layout_screen.dart';
@@ -80,9 +80,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: const Color(0xFF3F1D00),
       appBar: AppBar(
-          backgroundColor: const Color(0xFF1E1E1E),
+          backgroundColor: const Color(0xFF552700),
           iconTheme: IconThemeData(color: orange),
           title: const Text('AJUSTES', style: TextStyle(color: Colors.white))),
       body: ListView(
@@ -148,7 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(color: Colors.white12),
           const SizedBox(height: 16),
           Card(
-            color: const Color(0xFF1E1E1E),
+            color: const Color(0xFF552700),
             child: ListTile(
               leading: Icon(Icons.lock, color: orange),
               title: const Text('Controle dos Pais',
@@ -172,9 +172,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       hintStyle: const TextStyle(color: Colors.grey),
       labelStyle: TextStyle(color: orange),
       filled: true,
-      fillColor: const Color(0xFF1E1E1E),
+      fillColor: const Color(0xFF552700),
       border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
     );
   }
 }
+

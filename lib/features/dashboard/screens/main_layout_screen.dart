@@ -27,7 +27,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: const Color(0xFF3F1D00),
       body: IndexedStack(
         index: _currentIndex,
         children: [
@@ -67,7 +67,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF1E1E1E),
+          color: Color(0xFF552700),
           border: Border(top: BorderSide(color: Colors.black, width: 1)),
         ),
         child: BottomNavigationBar(
@@ -103,3 +103,4 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
     );
   }
 }
+

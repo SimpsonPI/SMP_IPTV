@@ -34,8 +34,8 @@ class _MoviesScreenState extends State<MoviesScreen> {
   final ParentalControlService _parental = ParentalControlService();
 
   final Color orange = Colors.deepOrange;
-  final Color bg = const Color(0xFF121212);
-  final Color panel = const Color(0xFF1E1E1E);
+  final Color bg = const Color(0xFF3F1D00);
+  final Color panel = const Color(0xFF552700);
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
   @override
   void initState() {
@@ -76,9 +76,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
 
       _cacheCategories = [
         {'category_id': 'all', 'category_name': 'Todos'},
-        {'category_id': 'favorites', 'category_name': 'â­ Favoritos'},
+        {'category_id': 'favorites', 'category_name': 'Favoritos'},
         ...safeCats,
-        {'category_id': 'adultos', 'category_name': 'ðŸ”ž Adultos'}
+        {'category_id': 'adultos', 'category_name': 'Adultos'}
       ];
 
       setState(() {
@@ -281,7 +281,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                       end: Alignment.bottomCenter,
                                       colors: [
                                 Colors.transparent,
-                                Color(0xFF121212)
+                                Color(0xFF3F1D00)
                               ],
                                       stops: [
                                 0.4,
@@ -633,4 +633,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 }
+
+
 
