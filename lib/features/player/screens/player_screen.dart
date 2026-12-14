@@ -1,3 +1,4 @@
+﻿import 'package:iptv_player/features/player/widgets/player_background.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
@@ -57,7 +58,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _currentDirectUrl = widget.directUrl;
     _initBrightness();
 
-    // LÓGICA SIMPLES QUE FUNCIONAVA
+    // LÃ“GICA SIMPLES QUE FUNCIONAVA
     final url = _currentDirectUrl ??
         '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts';
     player.open(Media(url));
@@ -212,13 +213,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent, // Remove o fundo branco padrão
+        backgroundColor: Colors.transparent, // Remove o fundo branco padrÃ£o
         elevation: 0,
         child: Container(
           width: 250, // Tamanho compacto e elegante
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.85), // Fundo escuro translúcido
+            color: Colors.black.withOpacity(0.85), // Fundo escuro translÃºcido
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: Colors.white12, width: 1),
           ),
@@ -276,27 +277,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
         onVerticalDragEnd: _onVerticalDragEnd,
         child: Stack(
           children: [
-            // 1. FUNDO LARANJA (EXATO)
-            Positioned.fill(
-              child: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black,
-                      Color(0xFF3A0D00),
-                      Color(0xFFFF4500),
-                      Color(0xFF3A0D00),
-                      Colors.black,
-                    ],
-                    stops: [0.0, 0.25, 0.5, 0.75, 1.0],
-                  ),
-                ),
-              ),
-            ),
+            const PlayerBackground(),
 
-            // 2. VÍDEO
             Center(child: Video(controller: controller)),
 
             // 3. INDICADOR DE VOLUME / BRILHO
@@ -457,3 +439,5 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return "${twoDigits(d.inHours)}:${twoDigits(d.inMinutes.remainder(60))}:${twoDigits(d.inSeconds.remainder(60))}";
   }
 }
+
+
