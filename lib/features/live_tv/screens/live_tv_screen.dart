@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/storage/parental_control_service.dart';
 import 'package:iptv_player/core/storage/favorites_service.dart';
+import 'package:iptv_player/core/utils/adult_filter.dart';
 
 class LiveTvScreen extends StatefulWidget {
   final String server;
@@ -34,40 +35,11 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   final Color panelColor = const Color(0xFF1E1E1E);
   final Color orangeColor = Colors.deepOrange;
 
-  final List<String> adultKeywords = [
-    'adulto',
-    'xxx',
-    'porn',
-    'sex',
-    'sexy',
-    '18+',
-    'erotic',
-    'brazzers',
-    'playboy',
-    'for man',
-    'redtraffic',
-    'blowjob',
-    'milf',
-    'hentai',
-    'shemale',
-    'fetish',
-    'bdsm',
-    'hardcore',
-    'onlyfans',
-    'sextreme',
-    'venus'
-  ];
-
   @override
   void initState() {
     super.initState();
     _loadFavorites();
     _loadCategories();
-  }
-
-  bool _isAdultContent(String text) {
-    final lower = text.toLowerCase();
-    return adultKeywords.any((k) => lower.contains(k));
   }
 
   Future<void> _loadFavorites() async {
@@ -81,15 +53,15 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
       List<dynamic> safeCats = data
-          .where((cat) => !_isAdultContent(cat['category_name'].toString()))
+          .where((cat) => !AdultFilter.isAdult(cat['category_name'].toString()))
           .toList();
 
       setState(() {
         categories = [
           {'category_id': 'all', 'category_name': 'Todos'},
-          {'category_id': 'favorites', 'category_name': '⭐ Favoritos'},
+          {'category_id': 'favorites', 'category_name': 'â­ Favoritos'},
           ...safeCats,
-          {'category_id': 'adultos', 'category_name': '🔞 Adultos'}
+          {'category_id': 'adultos', 'category_name': 'ðŸ”ž Adultos'}
         ];
         loadingCategories = false;
       });
@@ -123,7 +95,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         listToShow = data
             .where((c) =>
                 c['is_adult']?.toString() == '1' ||
-                _isAdultContent(c['name'].toString()))
+                AdultFilter.isAdult(c['name'].toString()))
             .toList();
       } else if (catId == 'favorites') {
         listToShow = data
@@ -133,7 +105,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         listToShow = data
             .where((c) =>
                 c['is_adult']?.toString() != '1' &&
-                !_isAdultContent(c['name'].toString()))
+                !AdultFilter.isAdult(c['name'].toString()))
             .toList();
       }
 
@@ -157,7 +129,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: panelColor,
         title:
-            const Text('Área Restrita', style: TextStyle(color: Colors.white)),
+            const Text('Ãrea Restrita', style: TextStyle(color: Colors.white)),
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.number,
@@ -292,7 +264,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // DETECÇÃO ROBUSTA DE MOBILE
+    // DETECÃ‡ÃƒO ROBUSTA DE MOBILE
     final size = MediaQuery.sizeOf(context);
     final isMobile = size.width < 700 || size.shortestSide < 600;
 
@@ -372,3 +344,4 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     );
   }
 }
+
