@@ -1,112 +1,79 @@
-﻿import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
-import 'package:http/http.dart' as http;
-import 'package:xml/xml.dart';
+﻿import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-class EpgProgramItem {
-  final String title;
-  final String startFormatted;
-  final DateTime start;
-  final DateTime stop;
+import 'epg_models.dart';
+import 'epg_xml_parser.dart';
 
-  EpgProgramItem({
-    required this.title,
-    required this.startFormatted,
-    required this.start,
-    required this.stop,
-  });
-}
+export 'epg_models.dart';
 
 class EpgXmlRepository {
   static Map<String, List<EpgProgramItem>>? _cacheEpg;
   static Map<String, String> _channelMap = {};
 
-
   Future<bool> loadEpg({bool forceRefresh = false}) async {
-    if (!forceRefresh && _cacheEpg != null && _cacheEpg!.isNotEmpty)
+    if (!forceRefresh && _cacheEpg != null && _cacheEpg!.isNotEmpty) {
       return true;
+    }
 
     final prefs = await SharedPreferences.getInstance();
-    String server = prefs.getString('url') ?? prefs.getString('server') ?? '';
+    final server = prefs.getString('url') ?? prefs.getString('server') ?? '';
     final username = prefs.getString('username') ?? '';
     final password = prefs.getString('password') ?? '';
 
-    if (server.endsWith('/')) server = server.substring(0, server.length - 1);
+    final baseServer = server.endsWith('/')
+        ? server.substring(0, server.length - 1)
+        : server;
     final url =
-        Uri.parse('$server/xmltv.php?username=$username&password=$password');
+        Uri.parse('$baseServer/xmltv.php?username=$username&password=$password');
 
     try {
       final response =
           await http.get(url, headers: {'User-Agent': 'Mozilla/5.0'});
       if (response.statusCode == 200) {
-        final document = XmlDocument.parse(response.body);
-        final Map<String, List<EpgProgramItem>> epgMap = {};
-
-        for (var channel in document.findAllElements('channel')) {
-          final id = channel.getAttribute('id') ?? '';
-          final displayName =
-              channel.findElements('display-name').firstOrNull?.innerText ?? '';
-          _channelMap[id.toLowerCase()] = displayName.toLowerCase();
-        }
-
-        for (var programme in document.findAllElements('programme')) {
-          final channelId = programme.getAttribute('channel') ?? '';
-          final startStr = programme.getAttribute('start') ?? '';
-          final stopStr = programme.getAttribute('stop') ?? '';
-          final title =
-              programme.findElements('title').firstOrNull?.innerText ??
-                  'Sem título';
-
-          if (_channelMap.containsKey(channelId.toLowerCase())) {
-            final channelName = _channelMap[channelId.toLowerCase()]!;
-            if (!epgMap.containsKey(channelName)) epgMap[channelName] = [];
-
-            DateTime startDt = EpgTimeParser.parse(startStr);
-            DateTime stopDt = EpgTimeParser.parse(stopStr);
-
-            String horaInicio =
-                '${startDt.hour.toString().padLeft(2, '0')}:${startDt.minute.toString().padLeft(2, '0')}';
-
-            epgMap[channelName]!.add(EpgProgramItem(
-              title: title,
-              startFormatted: horaInicio,
-              start: startDt,
-              stop: stopDt,
-            ));
-          }
-        }
-
-        _cacheEpg = epgMap;
+        final parsed = EpgXmlParser.parse(response.body);
+        _cacheEpg = parsed.epgByChannelName;
+        _channelMap = parsed.channelNameById;
         return true;
       }
-    } catch (e) {
-      print('Erro XMLTV: $e');
+    } catch (_) {
+      // falha silenciosa — chamadores caem no fallback
     }
     return false;
   }
 
-  List<EpgProgramItem> getProgramsForChannel(
-      {String? epgChannelId, String? channelName}) {
+  List<EpgProgramItem> getProgramsForChannel({
+    String? epgChannelId,
+    String? channelName,
+  }) {
     if (_cacheEpg == null) return [];
+
     if (epgChannelId != null && epgChannelId.isNotEmpty) {
       final key = _channelMap[epgChannelId.toLowerCase()];
-      if (key != null && _cacheEpg!.containsKey(key)) return _cacheEpg![key]!;
+      if (key != null && _cacheEpg!.containsKey(key)) {
+        return _cacheEpg![key]!;
+      }
     }
+
     if (channelName != null) {
       final key = channelName.toLowerCase();
       if (_cacheEpg!.containsKey(key)) return _cacheEpg![key]!;
     }
+
     return [];
   }
 
-  EpgProgramItem? getCurrentProgram(
-      {String? epgChannelId, String? channelName}) {
+  EpgProgramItem? getCurrentProgram({
+    String? epgChannelId,
+    String? channelName,
+  }) {
     final programs = getProgramsForChannel(
-        epgChannelId: epgChannelId, channelName: channelName);
+      epgChannelId: epgChannelId,
+      channelName: channelName,
+    );
     if (programs.isEmpty) return null;
 
     final now = DateTime.now();
-    for (var p in programs) {
+    for (final p in programs) {
       if (now.isAfter(p.start) && now.isBefore(p.stop)) {
         return p;
       }
@@ -114,4 +81,3 @@ class EpgXmlRepository {
     return programs.first;
   }
 }
-
