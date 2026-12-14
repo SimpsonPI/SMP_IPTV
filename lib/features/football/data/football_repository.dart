@@ -1,4 +1,5 @@
-﻿import 'package:iptv_player/core/utils/adult_filter.dart';
+﻿import 'package:iptv_player/features/football/data/channel_ranker.dart';
+import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -95,26 +96,7 @@ class FootballRepository {
 
     final List<FootballMatch> finalMatches = [];
 
-    for (var match in matchMap.values) {
-      // Ordena: FHD primeiro, depois HD, depois SD
-      match.channels.sort((a, b) {
-        String nameA = a['name'].toString().toUpperCase();
-        String nameB = b['name'].toString().toUpperCase();
-
-        int scoreA = nameA.contains('FHD')
-            ? 3
-            : (nameA.contains('HD') ? 2 : (nameA.contains('SD') ? 1 : 0));
-        int scoreB = nameB.contains('FHD')
-            ? 3
-            : (nameB.contains('HD') ? 2 : (nameB.contains('SD') ? 1 : 0));
-
-        return scoreB.compareTo(scoreA);
-      });
-
-      // Pega apenas os 3 primeiros
-      match.channels = match.channels.take(3).toList();
-      finalMatches.add(match);
-    }
+    for (var match in matchMap.values) {       match.channels = ChannelRanker.rank(match.channels);       finalMatches.add(match);     }
 
     Map<String, List<FootballMatch>> matchesByGroup = {};
     for (var match in finalMatches) {
