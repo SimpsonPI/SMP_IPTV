@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:ui';
@@ -36,39 +37,12 @@ class _MoviesScreenState extends State<MoviesScreen> {
   final Color bg = const Color(0xFF121212);
   final Color panel = const Color(0xFF1E1E1E);
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
-  final List<String> adultKeywords = [
-    'adulto',
-    'xxx',
-    'porn',
-    'sex',
-    'sexy',
-    '18+',
-    '18 ',
-    'erotic',
-    'brazzers',
-    'playboy',
-    'hot',
-    'for man',
-    'redtraffic',
-    'anal',
-    'ass',
-    'blowjob',
-    'blonde',
-    'brunette',
-    'milf',
-    'hentai',
-    'gay'
-  ];
-
   @override
   void initState() {
     super.initState();
     _loadFavorites();
     _loadCategories();
   }
-
-  bool _isAdultContent(String text) =>
-      adultKeywords.any((keyword) => text.toLowerCase().contains(keyword));
 
   Future<void> _loadFavorites() async {
     final favs = await FavoritesService.getFavorites('movies');
@@ -97,14 +71,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
       List<dynamic> safeCats = data
-          .where((cat) => !_isAdultContent(cat['category_name'].toString()))
+          .where((cat) => !AdultFilter.isAdult(cat['category_name'].toString()))
           .toList();
 
       _cacheCategories = [
         {'category_id': 'all', 'category_name': 'Todos'},
-        {'category_id': 'favorites', 'category_name': '⭐ Favoritos'},
+        {'category_id': 'favorites', 'category_name': 'â­ Favoritos'},
         ...safeCats,
-        {'category_id': 'adultos', 'category_name': '🔞 Adultos'}
+        {'category_id': 'adultos', 'category_name': 'ðŸ”ž Adultos'}
       ];
 
       setState(() {
@@ -163,7 +137,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
       if (res.statusCode == 200) {
         final data = json.decode(res.body) as List;
         List<dynamic> adultMovies =
-            data.where((m) => _isAdultContent(m['name'].toString())).toList();
+            data.where((m) => AdultFilter.isAdult(m['name'].toString())).toList();
         _cacheMovies[catId] = adultMovies;
         setState(() {
           movies = adultMovies;
@@ -182,7 +156,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
       List<dynamic> safeMovies =
-          data.where((m) => !_isAdultContent(m['name'].toString())).toList();
+          data.where((m) => !AdultFilter.isAdult(m['name'].toString())).toList();
       _cacheMovies[catId] = safeMovies;
       setState(() {
         movies = safeMovies;
@@ -213,7 +187,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: panel,
         title:
-            const Text('Área Restrita', style: TextStyle(color: Colors.white)),
+            const Text('Ãrea Restrita', style: TextStyle(color: Colors.white)),
         content: TextField(
             controller: controller,
             keyboardType: TextInputType.number,
@@ -263,9 +237,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
         .toList();
     Navigator.pop(context);
 
-    String plot = 'Sinopse não disponível.';
+    String plot = 'Sinopse nÃ£o disponÃ­vel.';
     String duration = 'Filme';
-    String genre = 'Lançamento';
+    String genre = 'LanÃ§amento';
     if (res.statusCode == 200) {
       final data = json.decode(res.body);
       plot = data['info']?['plot'] ?? data['info']?['description'] ?? plot;
@@ -659,3 +633,4 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 }
+
