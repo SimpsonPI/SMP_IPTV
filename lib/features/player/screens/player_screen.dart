@@ -1,8 +1,8 @@
-﻿import 'package:iptv_player/features/player/widgets/player_volume_dialog.dart';
+﻿import 'package:iptv_player/features/player/widgets/player_playlist_sheet.dart';
+import 'package:iptv_player/features/player/widgets/player_volume_dialog.dart';
 import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
 import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
 import 'package:iptv_player/features/player/widgets/player_background.dart';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -141,76 +141,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         widget.playlist != null) _showPlaylistBottomSheet();
   }
 
-  void _showPlaylistBottomSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.black.withOpacity(0.95),
-                Colors.deepOrange.withOpacity(0.85),
-                Colors.black.withOpacity(0.95)
-              ],
-              stops: const [
-                0.0,
-                0.5,
-                1.0
-              ]),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.6,
-          builder: (_, controller) => Column(
-            children: [
-              const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Canais da Categoria',
-                      style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold))),
-              Expanded(
-                child: ListView.builder(
-                  controller: controller,
-                  itemCount: widget.playlist!.length,
-                  itemBuilder: (context, index) {
-                    final ch = widget.playlist![index];
-                    return ListTile(
-                      leading: Image.network(ch['stream_icon'] ?? '',
-                          width: 40,
-                          errorBuilder: (_, __, ___) =>
-                              const Icon(Icons.tv, color: Colors.grey)),
-                      title: Text(ch['name'],
-                          style: TextStyle(
-                              color: index == _currentIndex
-                                  ? Colors.deepOrange
-                                  : Colors.white)),
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        setState(() {
-                          _currentIndex = index;
-                          _currentStreamId = ch['stream_id'].toString();
-                          _currentDirectUrl = null;
-                        });
-                        player.open(Media(
-                            '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  void _showPlaylistBottomSheet() {     if (widget.playlist == null || widget.playlist!.isEmpty) return;     showModalBottomSheet(       context: context,       backgroundColor: Colors.transparent,       isScrollControlled: true,       builder: (ctx) => PlayerPlaylistSheet(         playlist: widget.playlist!,         currentIndex: _currentIndex,         onChannelSelected: (index, ch) {           setState(() {             _currentIndex = index;             _currentStreamId = ch['stream_id'].toString();             _currentDirectUrl = null;           });           player.open(Media('${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));         },       ),     );   }
 
   void _showVolumeSlider() {
     showDialog(
