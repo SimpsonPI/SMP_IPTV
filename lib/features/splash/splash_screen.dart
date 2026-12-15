@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -14,11 +13,12 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  static const Duration _totalDuration = Duration(milliseconds: 3000);
-  // ▲▲▲ AJUSTE AQUI ▲▲▲
-  // Impacto em fração do tempo total. 0.17 * 3000ms ≈ 500ms.
-  // Se o áudio "estoura" em outro instante, mude este valor.
-  static const double _impactAt = 0.17;
+  static const Duration _totalDuration = Duration(milliseconds: 3500);
+  // ▲▲ AJUSTE: instante em que o logo SMP (imagem 2) começa a aparecer.
+  // 0.34 = 1.19s no total. Sincronize com o "hit" do áudio.
+  static const double _smpStartAt = 0.34;
+  static const double _smpSettleAt = 0.52;
+  static const double _exitStartAt = 0.88;
 
   late final AnimationController _controller;
   final AudioPlayer _audioPlayer = AudioPlayer();
@@ -85,305 +85,152 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     }
   }
 
-  double _lerp(double a, double b, double t) => a + (b - a) * t;
   double _clamp01(double v) => v < 0 ? 0.0 : (v > 1 ? 1.0 : v);
+  double _lerp(double a, double b, double t) => a + (b - a) * t;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final t = _controller.value;
-        const impact = _impactAt;
-        const settleEnd = impact + 0.28;
-        const exitStart = 0.88;
+    final size = MediaQuery.sizeOf(context);
+    final sSize = size.width < 700 ? size.width * 0.55 : 280.0;
+    final smpSize = size.width < 700 ? size.width * 0.88 : 460.0;
 
-        final double opacity;
-        if (t < 0.05) {
-          opacity = Curves.easeOut.transform(_clamp01(t / 0.05));
-        } else if (t > exitStart) {
-          opacity = 1 - Curves.easeIn.transform(_clamp01((t - exitStart) / (1 - exitStart)));
-        } else {
-          opacity = 1.0;
-        }
+    return Scaffold(
+      backgroundColor: const Color(0xFF0A0700),
+      body: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value;
 
-        double spread = 0;
-        if (t < impact) {
-          spread = 16 * Curves.easeInCubic.transform(_clamp01(t / impact));
-        } else if (t < impact + 0.15) {
-          spread = 16 * (1 - Curves.easeOutCubic.transform(_clamp01((t - impact) / 0.15)));
-        }
+          // Fase 1: logo "S"
+          double sOpacity = 0;
+          double sScale = 0.6;
+          if (t < 0.05) {
+            final l = _clamp01(t / 0.05);
+            sOpacity = Curves.easeOut.transform(l);
+            sScale = _lerp(0.6, 1.0, Curves.easeOutCubic.transform(l));
+          } else if (t < _smpStartAt) {
+            final l = _clamp01((t - 0.05) / (_smpStartAt - 0.05));
+            sOpacity = 1.0;
+            sScale = _lerp(1.0, 1.12, Curves.easeOut.transform(l));
+          } else if (t < _smpStartAt + 0.12) {
+            final l = _clamp01((t - _smpStartAt) / 0.12);
+            sOpacity = 1.0 - l;
+            sScale = _lerp(1.12, 1.35, Curves.easeIn.transform(l));
+          }
 
-        double blurX = 0;
-        if (t < impact) {
-          blurX = 8 * Curves.easeInCubic.transform(_clamp01(t / impact));
-        } else if (t < impact + 0.18) {
-          blurX = 8 * (1 - Curves.easeOutCubic.transform(_clamp01((t - impact) / 0.18)));
-        }
+          // Fase 2: logo "SMP"
+          double smpOpacity = 0;
+          double smpScale = 0.75;
+          if (t >= _smpStartAt) {
+            if (t < _smpSettleAt) {
+              final l = _clamp01((t - _smpStartAt) / (_smpSettleAt - _smpStartAt));
+              smpOpacity = Curves.easeOut.transform(l);
+              smpScale = _lerp(0.75, 1.06, Curves.easeOutCubic.transform(l));
+            } else if (t < _smpSettleAt + 0.1) {
+              final l = _clamp01((t - _smpSettleAt) / 0.1);
+              smpOpacity = 1.0;
+              smpScale = _lerp(1.06, 1.0, Curves.easeOut.transform(l));
+            } else {
+              smpOpacity = 1.0;
+              smpScale = 1.0;
+            }
+          }
 
-        double scale;
-        if (t < impact) {
-          scale = _lerp(0.94, 1.06, Curves.easeInCubic.transform(_clamp01(t / impact)));
-        } else if (t < impact + 0.20) {
-          scale = _lerp(1.06, 1.0, Curves.easeOutCubic.transform(_clamp01((t - impact) / 0.20)));
-        } else {
-          scale = 1.0;
-        }
+          // Glow pulsante no SMP
+          double glow = 0;
+          if (t >= _smpSettleAt) {
+            final ramp = _clamp01((t - _smpSettleAt) / 0.08);
+            final wave = 0.65 + 0.35 * math.sin((t - _smpSettleAt) * 14);
+            glow = ramp * wave.clamp(0.0, 1.0);
+          }
 
-        double glow;
-        if (t < impact) {
-          glow = 30 * Curves.easeIn.transform(_clamp01(t / impact));
-        } else if (t < settleEnd) {
-          glow = _lerp(30, 18, Curves.easeOut.transform(_clamp01((t - impact) / (settleEnd - impact))));
-        } else {
-          glow = 18;
-        }
+          // Fade-out final
+          double globalOpacity = 1.0;
+          if (t > _exitStartAt) {
+            globalOpacity = 1.0 - Curves.easeIn.transform(_clamp01((t - _exitStartAt) / (1 - _exitStartAt)));
+          }
 
-        double streakProgress = 0;
-        double streakOpacity = 0;
-        if (t >= impact && t <= impact + 0.20) {
-          final local = _clamp01((t - impact) / 0.20);
-          streakProgress = Curves.easeOutCubic.transform(local);
-          streakOpacity = local < 0.25 ? (local / 0.25) : (1 - (local - 0.25) / 0.75);
-        }
-
-        double scanProgress = 0;
-        if (t >= impact && t <= impact + 0.22) {
-          scanProgress = Curves.easeOut.transform(_clamp01((t - impact) / 0.22));
-        }
-
-        double flashOpacity = 0;
-        if (t >= impact && t <= impact + 0.10) {
-          final local = _clamp01((t - impact) / 0.10);
-          flashOpacity = local < 0.3 ? (local / 0.3) * 0.18 : (1 - (local - 0.3) / 0.7) * 0.18;
-        }
-
-        double shakeX = 0;
-        if (t >= impact && t <= impact + 0.08) {
-          final local = (t - impact) / 0.08;
-          shakeX = 3.0 * (1 - local) * math.sin(local * 8 * math.pi);
-        }
-
-        final double loadingProgress = t < exitStart
-            ? Curves.easeInOut.transform(_clamp01(t / exitStart))
-            : 1.0;
-
-        final underlineOpacity = Curves.easeOut.transform(_clamp01((t - impact) / 0.25));
-        final rgbOpacity = (spread / 16).clamp(0.0, 0.85);
-
-        final screenW = MediaQuery.sizeOf(context).width;
-        final stackW = (screenW - 32).clamp(280.0, 600.0);
-        final fontSize = ((stackW - 24) / 9).clamp(28.0, 68.0);
-
-        return Scaffold(
-          backgroundColor: const Color(0xFF2A1400),
-          body: Opacity(
-            opacity: opacity,
+          return Opacity(
+            opacity: globalOpacity,
             child: Stack(
               children: [
-                Center(
-                  child: Container(
-                    width: 640,
-                    height: 640,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          const Color(0xFF5A2A00).withValues(alpha: 0.9),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.85],
-                      ),
-                    ),
-                  ),
-                ),
+                Positioned.fill(child: Container(color: const Color(0xFF0A0700))),
+                // Halo central dourado (cresce com glow)
                 Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [_bracket(top: true, left: true), _bracket(top: true, left: false)],
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [_bracket(top: false, left: true), _bracket(top: false, left: false)],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Transform.translate(
-                        offset: Offset(shakeX, 0),
-                        child: Transform.scale(
-                          scale: scale,
-                          child: ImageFiltered(
-                            imageFilter: ImageFilter.blur(sigmaX: blurX, sigmaY: 0),
-                            child: SizedBox(
-                              width: stackW,
-                              height: 160,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                clipBehavior: Clip.hardEdge,
-                                children: [
-                                  Opacity(
-                                    opacity: rgbOpacity,
-                                    child: Transform.translate(
-                                      offset: Offset(-spread, 0),
-                                      child: _buildText(const Color(0xFFFF3B3B), fontSize, 0),
-                                    ),
-                                  ),
-                                  Opacity(
-                                    opacity: rgbOpacity,
-                                    child: Transform.translate(
-                                      offset: Offset(spread, 0),
-                                      child: _buildText(const Color(0xFF00E5FF), fontSize, 0),
-                                    ),
-                                  ),
-                                  _buildText(Colors.white, fontSize, glow),
-                                  if (scanProgress > 0)
-                                    Positioned(
-                                      top: 160 * scanProgress - 1,
-                                      left: 0,
-                                      right: 0,
-                                      child: Container(
-                                        height: 2,
-                                        decoration: BoxDecoration(
-                                          gradient: const LinearGradient(
-                                            colors: [
-                                              Colors.transparent,
-                                              Colors.white,
-                                              Color(0xFFFF8C00),
-                                              Colors.transparent,
-                                            ],
-                                            stops: [0.0, 0.4, 0.6, 1.0],
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(color: const Color(0xFFFF8C00), blurRadius: 10, spreadRadius: 1),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      SizedBox(
-                        width: 320,
-                        height: 3,
-                        child: Opacity(
-                          opacity: streakOpacity,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: streakProgress,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.white,
-                                      Color(0xFFFF8C00),
-                                      Colors.transparent,
-                                    ],
-                                    stops: [0.0, 0.4, 0.6, 1.0],
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(color: const Color(0xFFFF8C00), blurRadius: 8),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Opacity(
-                        opacity: underlineOpacity * 0.8,
-                        child: Container(
-                          width: 80,
-                          height: 1,
-                          color: Colors.deepOrangeAccent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (flashOpacity > 0)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Container(color: Colors.white.withValues(alpha: flashOpacity)),
-                    ),
-                  ),
-                Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: Container(
-                    height: 2,
-                    color: const Color(0xFF3F1D00),
-                    child: FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: loadingProgress,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(colors: [Color(0xFFFF8C00), Color(0xFFFFB74D)]),
-                          boxShadow: [
-                            BoxShadow(color: const Color(0xFFFF8C00), blurRadius: 6),
+                  child: Center(
+                    child: Container(
+                      width: size.width * 1.1,
+                      height: size.width * 1.1,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            const Color(0xFF4A2800).withValues(alpha: 0.55 + 0.25 * glow),
+                            Colors.transparent,
                           ],
+                          stops: const [0.0, 0.75],
                         ),
                       ),
                     ),
                   ),
                 ),
+
+                // Imagem 1: S (branco removido via ColorFilter)
+                if (sOpacity > 0)
+                  Center(
+                    child: Opacity(
+                      opacity: sOpacity,
+                      child: Transform.scale(
+                        scale: sScale,
+                        child: ColorFiltered(
+                          colorFilter: const ColorFilter.matrix([
+                            1, 0, 0, 0, 0,
+                            0, 1, 0, 0, 0,
+                            0, 0, 1, 0, 0,
+                            3, 0, -3, 0, 0, // alpha = 3*R - 3*B → branco = 0, dourado = 255
+                          ]),
+                          child: Image.asset(
+                            'assets/images/logo_s.png',
+                            width: sSize,
+                            height: sSize,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Imagem 2: SMP com glow
+                if (smpOpacity > 0)
+                  Center(
+                    child: Opacity(
+                      opacity: smpOpacity,
+                      child: Transform.scale(
+                        scale: smpScale,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFFFC107).withValues(alpha: 0.55 * glow),
+                                blurRadius: 70 * glow,
+                                spreadRadius: 10 * glow,
+                              ),
+                            ],
+                          ),
+                          child: Image.asset(
+                            'assets/images/logo_smp.png',
+                            width: smpSize,
+                            height: smpSize,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildText(Color color, double fontSize, double glow) {
-    return Text(
-      'SMP IPTV',
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        fontSize: fontSize,
-        fontWeight: FontWeight.w900,
-        color: color,
-        letterSpacing: 5,
-        height: 1.0,
-        shadows: glow > 0
-            ? [
-                Shadow(color: Colors.deepOrangeAccent.withValues(alpha: 0.85), blurRadius: glow),
-                Shadow(color: Colors.deepOrange.withValues(alpha: 0.55), blurRadius: glow * 1.8),
-              ]
-            : null,
-      ),
-    );
-  }
-
-  Widget _bracket({required bool top, required bool left}) {
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        border: Border(
-          top: top ? BorderSide(color: Colors.deepOrangeAccent.withValues(alpha: 0.55), width: 2) : BorderSide.none,
-          bottom: !top ? BorderSide(color: Colors.deepOrangeAccent.withValues(alpha: 0.55), width: 2) : BorderSide.none,
-          left: left ? BorderSide(color: Colors.deepOrangeAccent.withValues(alpha: 0.55), width: 2) : BorderSide.none,
-          right: !left ? BorderSide(color: Colors.deepOrangeAccent.withValues(alpha: 0.55), width: 2) : BorderSide.none,
-        ),
+          );
+        },
       ),
     );
   }

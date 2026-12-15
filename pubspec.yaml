@@ -33,3 +33,5 @@ flutter:
   assets:
     - .env
     - assets/audio/abertura.mp3
+    - assets/images/logo_s.png
+    - assets/images/logo_smp.png
