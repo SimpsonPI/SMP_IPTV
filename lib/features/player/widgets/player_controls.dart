@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+
+class PlayerControls extends StatelessWidget {
+  final bool isLive;
+  final bool isPlaying;
+  final double currentPosition;
+  final Duration duration;
+
+  final VoidCallback onPlayPause;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final VoidCallback onVolumeTap;
+  final ValueChanged<double> onSeek;
+
+  const PlayerControls({
+    super.key,
+    required this.isLive,
+    required this.isPlaying,
+    required this.currentPosition,
+    required this.duration,
+    required this.onPlayPause,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onVolumeTap,
+    required this.onSeek,
+  });
+
+  String _formatDuration(Duration d) {
+    String twoDigits(int n) => n.toString().padLeft(2, "0");
+    return "${twoDigits(d.inHours)}:${twoDigits(d.inMinutes.remainder(60))}:${twoDigits(d.inSeconds.remainder(60))}";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxMs =
+        duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1.0;
+
+    return Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [Colors.black87, Colors.transparent],
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!isLive)
+              Row(
+                children: [
+                  Text(
+                    _formatDuration(
+                        Duration(milliseconds: currentPosition.toInt())),
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                  Expanded(
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        activeTrackColor: Colors.deepOrange,
+                        thumbColor: Colors.deepOrange,
+                      ),
+                      child: Slider(
+                        value: currentPosition.clamp(0.0, maxMs),
+                        min: 0.0,
+                        max: maxMs,
+                        onChanged: onSeek,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _formatDuration(duration),
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ],
+              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                if (isLive) ...[
+                  IconButton(
+                    icon: const Icon(Icons.skip_previous,
+                        color: Colors.white, size: 36),
+                    onPressed: onPrevious,
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      isPlaying
+                          ? Icons.pause_circle_filled
+                          : Icons.play_circle_filled,
+                      color: Colors.deepOrange,
+                      size: 60,
+                    ),
+                    onPressed: onPlayPause,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.skip_next,
+                        color: Colors.white, size: 36),
+                    onPressed: onNext,
+                  ),
+                ] else ...[
+                  IconButton(
+                    icon: const Icon(Icons.replay_10, color: Colors.white),
+                    onPressed: () =>
+                        onSeek((currentPosition - 10000).clamp(0.0, maxMs)),
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      isPlaying
+                          ? Icons.pause_circle_filled
+                          : Icons.play_circle_filled,
+                      color: Colors.deepOrange,
+                      size: 60,
+                    ),
+                    onPressed: onPlayPause,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.forward_10, color: Colors.white),
+                    onPressed: () =>
+                        onSeek((currentPosition + 10000).clamp(0.0, maxMs)),
+                  ),
+                ],
+                IconButton(
+                  icon: const Icon(Icons.volume_up, color: Colors.white),
+                  onPressed: onVolumeTap,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

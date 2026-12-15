@@ -1,4 +1,5 @@
-﻿import 'package:iptv_player/features/player/widgets/player_playlist_sheet.dart';
+import 'package:iptv_player/features/player/widgets/player_controls.dart';
+import 'package:iptv_player/features/player/widgets/player_playlist_sheet.dart';
 import 'package:iptv_player/features/player/widgets/player_volume_dialog.dart';
 import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
 import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
@@ -141,7 +142,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
         widget.playlist != null) _showPlaylistBottomSheet();
   }
 
-  void _showPlaylistBottomSheet() {     if (widget.playlist == null || widget.playlist!.isEmpty) return;     showModalBottomSheet(       context: context,       backgroundColor: Colors.transparent,       isScrollControlled: true,       builder: (ctx) => PlayerPlaylistSheet(         playlist: widget.playlist!,         currentIndex: _currentIndex,         onChannelSelected: (index, ch) {           setState(() {             _currentIndex = index;             _currentStreamId = ch['stream_id'].toString();             _currentDirectUrl = null;           });           player.open(Media('${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));         },       ),     );   }
+  void _showPlaylistBottomSheet() {
+    if (widget.playlist == null || widget.playlist!.isEmpty) return;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => PlayerPlaylistSheet(
+        playlist: widget.playlist!,
+        currentIndex: _currentIndex,
+        onChannelSelected: (index, ch) {
+          setState(() {
+            _currentIndex = index;
+            _currentStreamId = ch['stream_id'].toString();
+            _currentDirectUrl = null;
+          });
+          player.open(Media(
+              '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
+        },
+      ),
+    );
+  }
 
   void _showVolumeSlider() {
     showDialog(
@@ -192,100 +213,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 title: titulo,
                 onBack: () => Navigator.pop(context),
               ),
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [Colors.black87, Colors.transparent])),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    if (!widget.isLive)
-                      Row(children: [
-                        Text(
-                            _formatDuration(Duration(
-                                milliseconds: _currentPosition.toInt())),
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 12)),
-                        Expanded(
-                            child: SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                    activeTrackColor: Colors.deepOrange,
-                                    thumbColor: Colors.deepOrange),
-                                child: Slider(
-                                    value: _currentPosition.clamp(
-                                        0.0,
-                                        _duration.inMilliseconds > 0
-                                            ? _duration.inMilliseconds
-                                                .toDouble()
-                                            : 1.0),
-                                    min: 0.0,
-                                    max: _duration.inMilliseconds > 0
-                                        ? _duration.inMilliseconds.toDouble()
-                                        : 1.0,
-                                    onChanged: (val) {
-                                      setState(() => _currentPosition = val);
-                                      player.seek(
-                                          Duration(milliseconds: val.toInt()));
-                                    }))),
-                        Text(_formatDuration(_duration),
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 12)),
-                      ]),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        if (widget.isLive) ...[
-                          IconButton(
-                              icon: const Icon(Icons.skip_previous,
-                                  color: Colors.white, size: 36),
-                              onPressed: _canalAnterior),
-                          IconButton(
-                              icon: Icon(
-                                  player.state.playing
-                                      ? Icons.pause_circle_filled
-                                      : Icons.play_circle_filled,
-                                  color: Colors.deepOrange,
-                                  size: 60),
-                              onPressed: () => player.playOrPause()),
-                          IconButton(
-                              icon: const Icon(Icons.skip_next,
-                                  color: Colors.white, size: 36),
-                              onPressed: _proximoCanal),
-                        ] else ...[
-                          IconButton(
-                              icon: const Icon(Icons.replay_10,
-                                  color: Colors.white),
-                              onPressed: () => player.seek(Duration(
-                                  milliseconds:
-                                      (_currentPosition - 10000).toInt()))),
-                          IconButton(
-                              icon: Icon(
-                                  player.state.playing
-                                      ? Icons.pause_circle_filled
-                                      : Icons.play_circle_filled,
-                                  color: Colors.deepOrange,
-                                  size: 60),
-                              onPressed: () => player.playOrPause()),
-                          IconButton(
-                              icon: const Icon(Icons.forward_10,
-                                  color: Colors.white),
-                              onPressed: () => player.seek(Duration(
-                                  milliseconds:
-                                      (_currentPosition + 10000).toInt()))),
-                        ],
-                        IconButton(
-                            icon: const Icon(Icons.volume_up,
-                                color: Colors.white),
-                            onPressed: _showVolumeSlider),
-                      ],
-                    ),
-                  ]),
-                ),
+              PlayerControls(
+                isLive: widget.isLive,
+                isPlaying: player.state.playing,
+                currentPosition: _currentPosition,
+                duration: _duration,
+                onPlayPause: () => player.playOrPause(),
+                onPrevious: _canalAnterior,
+                onNext: _proximoCanal,
+                onVolumeTap: _showVolumeSlider,
+                onSeek: (val) {
+                  setState(() => _currentPosition = val);
+                  player.seek(Duration(milliseconds: val.toInt()));
+                },
               ),
             ],
           ],
@@ -299,5 +239,3 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return "${twoDigits(d.inHours)}:${twoDigits(d.inMinutes.remainder(60))}:${twoDigits(d.inSeconds.remainder(60))}";
   }
 }
-
-
