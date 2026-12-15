@@ -1,17 +1,14 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
 class EpgScreen extends StatefulWidget {
   final String server;
   final String username;
   final String password;
-  const EpgScreen(
-      {super.key,
-      required this.server,
-      required this.username,
-      required this.password});
+  const EpgScreen({super.key, required this.server, required this.username, required this.password});
   @override
   State<EpgScreen> createState() => _EpgScreenState();
 }
@@ -19,38 +16,31 @@ class EpgScreen extends StatefulWidget {
 class _EpgScreenState extends State<EpgScreen> {
   List<dynamic> categories = [];
   List<dynamic> channels = [];
-  List<dynamic> filteredChannels = [];
+  Map<String, String> _catMap = {};
   bool loading = true;
   String selectedCategoryId = 'all';
 
   final EpgXmlRepository _epgXmlRepo = EpgXmlRepository();
-  bool _xmlEpgReady = false;
+  final Color bg = const Color(0xFF3F1D00);
+  final Color panel = const Color(0xFF552700);
+  final Color card = const Color(0xFF662E00);
+  final Color orange = Colors.deepOrange;
 
-  final Color orangeColor = Colors.deepOrange;
-  final Color bgColor = const Color(0xFF3F1D00);
-  final Color panelColor = const Color(0xFF552700);
-
-  final List<String> adultKeywords = [
-    'adulto',
-    'xxx',
-    'porn',
-    'sex',
-    'sexy',
-    '18+',
-    'erotic',
-    'brazzers',
-    'playboy',
-    'for man',
-    'redtraffic',
-    'blowjob',
-    'milf',
-    'hentai',
-    'shemale',
-    'fetish',
-    'bdsm',
-    'hardcore',
-    'onlyfans'
+  static const _radioKeywords = [
+    'radio', 'rádio', ' fm', ' am', 'chedam', 'rock to you',
+    'flash disco', 'cidade das aguas', 'cidade fm', 'music', 'som ao vivo'
   ];
+
+  bool _isRadio(String name, String categoryName) {
+    final lower = '${name.toLowerCase()} ${categoryName.toLowerCase()}';
+    return _radioKeywords.any((k) => lower.contains(k));
+  }
+
+  bool _isBlocked(String name, String categoryName) {
+    if (AdultFilter.isAdult(name) || AdultFilter.isAdult(categoryName)) return true;
+    if (_isRadio(name, categoryName)) return true;
+    return false;
+  }
 
   @override
   void initState() {
@@ -58,30 +48,34 @@ class _EpgScreenState extends State<EpgScreen> {
     _initData();
   }
 
-  bool _isAdultContent(String text) {
-    final lower = text.toLowerCase();
-    return adultKeywords.any(
-        (k) => RegExp(r'\b' + k + r'\b', caseSensitive: false).hasMatch(lower));
-  }
-
   Future<void> _initData() async {
-    // 1. Carrega o EPG XML em background (se já tiver cache, é rápido)
-    final ok = await _epgXmlRepo.loadEpg(forceRefresh: false);
+    setState(() => loading = true);
 
-    // 2. Carrega as categorias e canais para o guia
+    await _epgXmlRepo.loadEpg(forceRefresh: false);
+
     final catRes = await http.get(Uri.parse(
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_categories'));
     if (catRes.statusCode == 200) {
       final data = json.decode(catRes.body) as List;
-      List<dynamic> safeCats = data
-          .where((cat) => !_isAdultContent(cat['category_name'].toString()))
-          .toList();
+      _catMap = {};
+      final safeCats = <dynamic>[];
+      for (final cat in data) {
+        final id = cat['category_id'].toString();
+        final name = cat['category_name'].toString();
+        _catMap[id] = name;
+        if (!_isBlocked(name, name)) {
+          safeCats.add(cat);
+        }
+      }
       setState(() {
-        _xmlEpgReady = ok;
-        categories = safeCats;
+        categories = [
+          {'category_id': 'all', 'category_name': 'Todos'},
+          ...safeCats,
+        ];
       });
-      _loadChannels('all');
     }
+
+    await _loadChannels('all');
   }
 
   Future<void> _loadChannels(String catId) async {
@@ -89,176 +83,197 @@ class _EpgScreenState extends State<EpgScreen> {
       selectedCategoryId = catId;
       loading = true;
     });
-    String url =
-        '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams';
-    if (catId != 'all') url += '&category_id=$catId';
 
-    final res = await http.get(Uri.parse(url));
+    String urlStr =
+        '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams';
+    if (catId != 'all') urlStr += '&category_id=$catId';
+
+    final res = await http.get(Uri.parse(urlStr));
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
-
-      // Aplica o filtro de adultos
-      List<dynamic> safeChannels = data.where((c) {
-        return c['is_adult']?.toString() != '1' &&
-            !_isAdultContent(c['name'].toString());
+      final safeChannels = data.where((c) {
+        final chName = c['name']?.toString() ?? '';
+        final catName = _catMap[c['category_id']?.toString() ?? ''] ?? '';
+        if (c['is_adult']?.toString() == '1') return false;
+        if (_isBlocked(chName, catName)) return false;
+        return true;
       }).toList();
-
+      if (!mounted) return;
       setState(() {
         channels = safeChannels;
-        filteredChannels = safeChannels;
         loading = false;
       });
+    } else {
+      if (mounted) setState(() => loading = false);
     }
+  }
+
+  Widget _buildPrograms(dynamic ch) {
+    final programs = _epgXmlRepo.getProgramsForChannel(
+      epgChannelId: ch['epg_channel_id']?.toString(),
+      channelName: ch['name']?.toString(),
+    );
+    if (programs.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text('Sem EPG', style: TextStyle(color: Colors.grey, fontSize: 12, fontStyle: FontStyle.italic)),
+      );
+    }
+
+    final now = DateTime.now();
+    return SizedBox(
+      height: 68,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: programs.length,
+        itemBuilder: (ctx, i) {
+          final p = programs[i];
+          final isNow = now.isAfter(p.start) && now.isBefore(p.stop);
+          return Container(
+            width: 140,
+            margin: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: card,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: isNow ? orange : Colors.white12, width: isNow ? 1.5 : 1),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(p.startFormatted, style: TextStyle(color: orange, fontSize: 10, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 3),
+                Text(p.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = MediaQuery.of(context).size.width < 800;
+    final isMobile = MediaQuery.sizeOf(context).width < 700 || MediaQuery.sizeOf(context).shortestSide < 600;
 
     return Scaffold(
-      backgroundColor: bgColor,
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: panelColor,
-        iconTheme: IconThemeData(color: orangeColor),
-        title: const Text('GUIA DE PROGRAMAÇÃO',
-            style: TextStyle(color: Colors.white)),
+        backgroundColor: panel,
+        iconTheme: IconThemeData(color: orange),
+        title: const Text('GUIA DE PROGRAMAÇÃO', style: TextStyle(color: Colors.white)),
       ),
-      body: Row(
+      body: Column(
         children: [
-          // MENU DE CATEGORIAS
-          if (!isMobile)
-            Container(
-                width: 200,
-                color: panelColor,
-                child: ListView.builder(
-                  itemCount: categories.length + 1,
-                  itemBuilder: (ctx, i) {
-                    if (i == 0)
-                      return ListTile(
-                          title: const Text('Todos',
-                              style: TextStyle(color: Colors.white)),
-                          onTap: () => _loadChannels('all'));
-                    final cat = categories[i - 1];
-                    bool isSel = selectedCategoryId == cat['category_id'];
-                    return ListTile(
-                      title: Text(cat['category_name'],
-                          style: TextStyle(
-                              color: isSel ? orangeColor : Colors.grey[400])),
+          if (isMobile)
+            SizedBox(
+              height: 50,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                itemCount: categories.length,
+                itemBuilder: (ctx, i) {
+                  final cat = categories[i];
+                  final isSel = selectedCategoryId == cat['category_id'].toString();
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(cat['category_name'] ?? '', style: TextStyle(color: isSel ? Colors.white : Colors.white70, fontSize: 12)),
                       selected: isSel,
-                      selectedTileColor: orangeColor.withOpacity(0.1),
-                      onTap: () => _loadChannels(cat['category_id'].toString()),
-                    );
-                  },
-                )),
-
-          // LISTA DE EPG
+                      selectedColor: orange,
+                      backgroundColor: panel,
+                      showCheckmark: false,
+                      onSelected: (_) => _loadChannels(cat['category_id'].toString()),
+                    ),
+                  );
+                },
+              ),
+            ),
           Expanded(
             child: loading
-                ? Center(child: CircularProgressIndicator(color: orangeColor))
-                : ListView.builder(
-                    itemCount: filteredChannels.length,
-                    itemBuilder: (ctx, i) {
-                      final ch = filteredChannels[i];
-                      final programs = _xmlEpgReady
-                          ? _epgXmlRepo.getProgramsForChannel(
-                              epgChannelId: ch['epg_channel_id']?.toString(),
-                              channelName: ch['name']?.toString())
-                          : [];
-
-                      return Container(
-                        decoration: const BoxDecoration(
-                            border: Border(
-                                bottom: BorderSide(color: Colors.white12))),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 140,
-                              padding: const EdgeInsets.all(8),
-                              color: panelColor,
-                              child: Column(children: [
-                                Image.network(ch['stream_icon'] ?? '',
-                                    height: 30,
-                                    width: 30,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) => const Icon(
-                                        Icons.tv,
-                                        color: Colors.grey)),
-                                const SizedBox(height: 4),
-                                Text(ch['name'] ?? '',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: Colors.white, fontSize: 11)),
-                              ]),
-                            ),
-                            Expanded(
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: programs.isEmpty
-                                      ? [
-                                          const Padding(
-                                              padding: EdgeInsets.all(16),
-                                              child: Text('Sem EPG',
-                                                  style: TextStyle(
-                                                      color: Colors.grey)))
-                                        ]
-                                      : programs
-                                          .take(10)
-                                          .map((p) => Container(
-                                                width: 140,
-                                                margin: const EdgeInsets.all(4),
-                                                padding:
-                                                    const EdgeInsets.all(8),
-                                                decoration: BoxDecoration(
-                                                    color:
-                                                        const Color(0xFF662E00),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            6),
-                                                    border: Border.all(
-                                                        color: orangeColor
-                                                            .withOpacity(0.3))),
-                                                child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      Text(p.startFormatted,
-                                                          style: TextStyle(
-                                                              color:
-                                                                  orangeColor,
-                                                              fontSize: 10,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold)),
-                                                      const SizedBox(height: 4),
-                                                      Text(p.title,
-                                                          maxLines: 2,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style:
-                                                              const TextStyle(
-                                                                  color: Colors
-                                                                      .white,
-                                                                  fontSize:
-                                                                      12)),
-                                                    ]),
-                                              ))
-                                          .toList(),
+                ? Center(child: CircularProgressIndicator(color: orange))
+                : isMobile
+                    ? ListView.builder(
+                        padding: const EdgeInsets.all(10),
+                        itemCount: channels.length,
+                        itemBuilder: (ctx, i) {
+                          final ch = channels[i];
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white12)),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Image.network(ch['stream_icon'] ?? '', width: 36, height: 36, errorBuilder: (_, __, ___) => const Icon(Icons.tv, color: Colors.grey)),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: Text(ch['name'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13))),
+                                  ],
                                 ),
-                              ),
+                                const SizedBox(height: 8),
+                                _buildPrograms(ch),
+                              ],
                             ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+                          );
+                        },
+                      )
+                    : Row(
+                        children: [
+                          Container(
+                            width: 200,
+                            color: panel,
+                            child: ListView.builder(
+                              itemCount: categories.length,
+                              itemBuilder: (ctx, i) {
+                                final cat = categories[i];
+                                final isSel = selectedCategoryId == cat['category_id'].toString();
+                                return ListTile(
+                                  title: Text(cat['category_name'] ?? '', style: TextStyle(color: isSel ? orange : Colors.white70, fontSize: 13)),
+                                  selected: isSel,
+                                  selectedTileColor: orange.withOpacity(0.15),
+                                  onTap: () => _loadChannels(cat['category_id'].toString()),
+                                );
+                              },
+                            ),
+                          ),
+                          Expanded(
+                            child: ListView.builder(
+                              itemCount: channels.length,
+                              itemBuilder: (ctx, i) {
+                                final ch = channels[i];
+                                return Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white12))),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        width: 150,
+                                        color: panel,
+                                        padding: const EdgeInsets.all(8),
+                                        child: Column(
+                                          children: [
+                                            Image.network(ch['stream_icon'] ?? '', height: 32, width: 32, errorBuilder: (_, __, ___) => const Icon(Icons.tv, color: Colors.grey)),
+                                            const SizedBox(height: 4),
+                                            Text(ch['name'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11)),
+                                          ],
+                                        ),
+                                      ),
+                                      Expanded(child: Padding(padding: const EdgeInsets.only(left: 8), child: _buildPrograms(ch))),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
           ),
         ],
       ),
     );
   }
 }
-
