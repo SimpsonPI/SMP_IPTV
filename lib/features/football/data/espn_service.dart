@@ -6,9 +6,11 @@ class EspnMatch {
   final String awayTeam;
   final String league;
   final DateTime startTime;
-  final String status; // 'pre' | 'in' | 'post'
+  final String status;
   final String? homeScore;
   final String? awayScore;
+  final String? homeLogo;
+  final String? awayLogo;
 
   EspnMatch({
     required this.homeTeam,
@@ -18,6 +20,8 @@ class EspnMatch {
     required this.status,
     this.homeScore,
     this.awayScore,
+    this.homeLogo,
+    this.awayLogo,
   });
 
   bool get isLive => status == 'in';
@@ -27,10 +31,8 @@ class EspnService {
   static Future<List<EspnMatch>> fetchTodayMatches() async {
     final today = DateTime.now();
     final dateStr = '${today.year}${today.month.toString().padLeft(2, '0')}${today.day.toString().padLeft(2, '0')}';
-
     try {
-      final url = Uri.parse(
-          'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$dateStr');
+      final url = Uri.parse('https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$dateStr');
       final response = await http.get(url);
       if (response.statusCode != 200) return [];
 
@@ -42,31 +44,25 @@ class EspnService {
         try {
           final competitions = e['competitions'] as List?;
           if (competitions == null || competitions.isEmpty) continue;
-
           final competition = competitions[0];
           final competitors = competition['competitors'] as List?;
           if (competitors == null || competitors.length < 2) continue;
 
-          final home = competitors.firstWhere(
-              (c) => c['homeAway'] == 'home',
-              orElse: () => competitors[0]);
-          final away = competitors.firstWhere(
-              (c) => c['homeAway'] == 'away',
-              orElse: () => competitors[1]);
+          final home = competitors.firstWhere((c) => c['homeAway'] == 'home', orElse: () => competitors[0]);
+          final away = competitors.firstWhere((c) => c['homeAway'] == 'away', orElse: () => competitors[1]);
 
           final status = competition['status']['type']['state']?.toString() ?? 'pre';
           final date = DateTime.tryParse(competition['date']?.toString() ?? '');
           if (date == null) continue;
-
           final localDate = date.toLocal();
-          if (localDate.year != today.year ||
-              localDate.month != today.month ||
-              localDate.day != today.day) continue;
+          if (localDate.year != today.year || localDate.month != today.month || localDate.day != today.day) continue;
           if (status == 'post') continue;
 
-          String league = e['season']?['slug']?.toString() ?? 'FUTEBOL';
-          if (league.contains('-')) league = league.split('-').last;
-          league = league.toUpperCase();
+          String league = competition['altGameNote']?.toString() ?? '';
+          if (league.isEmpty) {
+            league = _prettifyLeague(e['season']?['slug']?.toString() ?? '');
+          }
+          if (league.isEmpty) league = 'FUTEBOL';
 
           matches.add(EspnMatch(
             homeTeam: home['team']['displayName']?.toString() ?? '',
@@ -76,6 +72,8 @@ class EspnService {
             status: status,
             homeScore: home['score']?.toString(),
             awayScore: away['score']?.toString(),
+            homeLogo: home['team']['logo']?.toString(),
+            awayLogo: away['team']['logo']?.toString(),
           ));
         } catch (_) {}
       }
@@ -83,5 +81,24 @@ class EspnService {
     } catch (_) {
       return [];
     }
+  }
+
+  static String _prettifyLeague(String slug) {
+    if (slug.isEmpty) return '';
+    final lower = slug.toLowerCase();
+    if (lower.contains('premier')) return 'Premier League';
+    if (lower.contains('laliga') || lower.contains('la-liga')) return 'La Liga';
+    if (lower.contains('bundesliga')) return 'Bundesliga';
+    if (lower.contains('serie-a') || lower.contains('italian-serie')) return 'Serie A';
+    if (lower.contains('ligue-1')) return 'Ligue 1';
+    if (lower.contains('brasileirao') || lower.contains('brazil')) return 'Brasileirão';
+    if (lower.contains('champions')) return 'Champions League';
+    if (lower.contains('europa-league')) return 'Europa League';
+    if (lower.contains('libertadores')) return 'Libertadores';
+    if (lower.contains('sudamericana')) return 'Sul-Americana';
+    if (lower.contains('primeira-liga')) return 'Primeira Liga';
+    if (lower.contains('eredivisie')) return 'Eredivisie';
+    if (lower.contains('mls')) return 'MLS';
+    return slug.split('-').last.toUpperCase();
   }
 }

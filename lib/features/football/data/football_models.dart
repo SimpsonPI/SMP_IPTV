@@ -5,6 +5,10 @@
   final String groupName;
   final bool isLive;
   final String? score;
+  final String? homeTeam;
+  final String? awayTeam;
+  final String? homeLogo;
+  final String? awayLogo;
 
   FootballMatch({
     required this.title,
@@ -13,5 +17,9 @@
     required this.groupName,
     this.isLive = false,
     this.score,
+    this.homeTeam,
+    this.awayTeam,
+    this.homeLogo,
+    this.awayLogo,
   });
 }

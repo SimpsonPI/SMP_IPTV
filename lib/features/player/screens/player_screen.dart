@@ -1,4 +1,4 @@
-import 'package:iptv_player/features/player/widgets/player_controls.dart';
+﻿import 'package:iptv_player/features/player/widgets/player_controls.dart';
 import 'package:iptv_player/features/player/widgets/player_playlist_sheet.dart';
 import 'package:iptv_player/features/player/widgets/player_volume_dialog.dart';
 import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
@@ -62,7 +62,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _currentDirectUrl = widget.directUrl;
     _initBrightness();
 
-    // LÃ“GICA SIMPLES QUE FUNCIONAVA
+    // LÃƒâ€œGICA SIMPLES QUE FUNCIONAVA
     final url = _currentDirectUrl ??
         '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts';
     player.open(Media(url));
@@ -234,8 +234,4 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  String _formatDuration(Duration d) {
-    String twoDigits(int n) => n.toString().padLeft(2, "0");
-    return "${twoDigits(d.inHours)}:${twoDigits(d.inMinutes.remainder(60))}:${twoDigits(d.inSeconds.remainder(60))}";
-  }
 }

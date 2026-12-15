@@ -10,6 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 export 'package:iptv_player/features/football/data/football_models.dart';
 
+class _EpgMatch {
+  final String homeTeam;
+  final String awayTeam;
+  final String cleanTitle;
+  final List<Map<String, dynamic>> channels;
+  _EpgMatch({required this.homeTeam, required this.awayTeam, required this.cleanTitle, required this.channels});
+}
+
 class FootballRepository {
   final EpgXmlRepository _epgRepo = EpgXmlRepository();
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
@@ -19,15 +27,11 @@ class FootballRepository {
     String server = prefs.getString('url') ?? prefs.getString('server') ?? '';
     final username = prefs.getString('username') ?? '';
     final password = prefs.getString('password') ?? '';
-
     if (server.endsWith('/')) server = server.substring(0, server.length - 1);
 
     await _epgRepo.loadEpg(forceRefresh: false);
-
-    // 1. ESPN: lista real dos jogos de hoje
     final espnMatches = await EspnService.fetchTodayMatches();
 
-    // 2. Canais do IPTV
     final catRes = await http.get(
       Uri.parse('$server/player_api.php?username=$username&password=$password&action=get_live_categories'),
       headers: headers,
@@ -44,21 +48,18 @@ class FootballRepository {
     );
     final channels = json.decode(chRes.body) as List;
 
-    // 3. Index EPG: par de times -> canais que transmitem
-    final Map<String, List<Map<String, dynamic>>> epgIndex = {};
-    final Map<String, FootballMatch> epgOnlyMatches = {};
+    // Index EPG: lista de jogos detectados no EPG com seus canais
+    final List<_EpgMatch> epgMatches = [];
+    final Map<String, _EpgMatch> epgByCleanTitle = {};
     final now = DateTime.now();
 
     for (final ch in channels) {
       final channelName = ch['name']?.toString() ?? '';
       final categoryId = ch['category_id']?.toString() ?? '';
       final categoryName = catMap[categoryId] ?? '';
-
       if (ch['is_adult']?.toString() == '1' ||
           AdultFilter.isAdult(channelName) ||
-          AdultFilter.isAdult(categoryName)) {
-        continue;
-      }
+          AdultFilter.isAdult(categoryName)) continue;
 
       final programs = _epgRepo.getProgramsForChannel(
         epgChannelId: ch['epg_channel_id']?.toString(),
@@ -73,35 +74,48 @@ class FootballRepository {
         if (program.stop.isBefore(now)) continue;
         if (!MatchDetector.isMatch(program.title)) continue;
 
-        final cleanTitle = MatchDetector.cleanTitle(program.title);
-        final key = _normalizeTeamPair(cleanTitle);
-        if (key == null) continue;
+        final clean = MatchDetector.cleanTitle(program.title);
+        if (clean == null) continue;
 
-        epgIndex.putIfAbsent(key, () => []).add(ch);
+        final parts = _splitTeamPair(clean);
+        if (parts == null) continue;
 
-        if (!epgOnlyMatches.containsKey(cleanTitle)) {
-          epgOnlyMatches[cleanTitle] = FootballMatch(
-            title: cleanTitle,
-            time: program.startFormatted,
+        if (epgByCleanTitle.containsKey(clean)) {
+          final existing = epgByCleanTitle[clean]!;
+          if (!existing.channels.any((c) => c['stream_id'].toString() == ch['stream_id'].toString())) {
+            existing.channels.add(ch);
+          }
+        } else {
+          final entry = _EpgMatch(
+            homeTeam: parts.$1,
+            awayTeam: parts.$2,
+            cleanTitle: clean,
             channels: [ch],
-            groupName: categoryName,
-            isLive: program.start.isBefore(now),
           );
+          epgByCleanTitle[clean] = entry;
+          epgMatches.add(entry);
         }
       }
     }
 
-    // 4. Monta resultado a partir da ESPN, ligando canais do IPTV
+    // Resultado
     final Map<String, FootballMatch> result = {};
-    final Set<String> espnKeys = {};
+    final Set<String> usedEpgTitles = {};
 
     for (final espn in espnMatches) {
       final espnTitle = '${espn.homeTeam} x ${espn.awayTeam}';
-      final key = _normalizeTeamPair(espnTitle);
-      if (key != null) espnKeys.add(key);
+      final espnParts = _splitTeamPair(espnTitle);
+      if (espnParts == null) continue;
 
-      final channelsForMatch =
-          key != null ? (epgIndex[key] ?? <Map<String, dynamic>>[]) : <Map<String, dynamic>>[];
+      // Tenta achar canais no EPG: exato primeiro, depois fuzzy
+      List<Map<String, dynamic>> foundChannels = [];
+      final matchedEpg = epgMatches.where((e) => _teamPairsMatch(
+        espnParts.$1, espnParts.$2, e.homeTeam, e.awayTeam,
+      )).toList();
+      for (final m in matchedEpg) {
+        foundChannels.addAll(m.channels);
+        usedEpgTitles.add(m.cleanTitle);
+      }
 
       final isLive = espn.status == 'in';
       final scoreText = isLive && espn.homeScore != null && espn.awayScore != null
@@ -111,28 +125,41 @@ class FootballRepository {
       result[espnTitle] = FootballMatch(
         title: espnTitle,
         time: _formatTime(espn.startTime),
-        channels: List.from(channelsForMatch),
+        channels: foundChannels,
         groupName: espn.league,
         isLive: isLive,
         score: scoreText,
+        homeTeam: espn.homeTeam,
+        awayTeam: espn.awayTeam,
+        homeLogo: espn.homeLogo,
+        awayLogo: espn.awayLogo,
       );
     }
 
-    // 5. Fallback: jogos do EPG que não estão na ESPN (sem duplicar)
-    for (final entry in epgOnlyMatches.entries) {
-      final key = _normalizeTeamPair(entry.key);
-      if (key != null && espnKeys.contains(key)) continue;
-      result[entry.key] = entry.value;
+    // Fallback: EPG-only (jogos válidos que a ESPN não listou)
+    for (final e in epgMatches) {
+      if (usedEpgTitles.contains(e.cleanTitle)) continue;
+      if (result.containsKey(e.cleanTitle)) continue;
+      result[e.cleanTitle] = FootballMatch(
+        title: e.cleanTitle,
+        time: _formatTime(e.channels.isEmpty ? DateTime.now() : DateTime.now()),
+        channels: e.channels,
+        groupName: 'OUTROS JOGOS',
+        isLive: true,
+        homeTeam: e.homeTeam,
+        awayTeam: e.awayTeam,
+        homeLogo: null,
+        awayLogo: null,
+      );
     }
 
-    // 6. Rankeia canais e agrupa por competição
+    // Rankeia canais e agrupa por campeonato
     final Map<String, List<FootballMatch>> grouped = {};
-    for (final match in result.values) {
-      match.channels = ChannelRanker.rank(match.channels);
-      grouped.putIfAbsent(match.groupName, () => []).add(match);
+    for (final m in result.values) {
+      m.channels = ChannelRanker.rank(m.channels);
+      grouped.putIfAbsent(m.groupName, () => []).add(m);
     }
 
-    // 7. Ordena: ao vivo primeiro, depois por horário
     for (final list in grouped.values) {
       list.sort((a, b) {
         if (a.isLive && !b.isLive) return -1;
@@ -154,13 +181,38 @@ class FootballRepository {
     return str.replaceAll(RegExp(r'[^a-z0-9 ]'), '').trim();
   }
 
-  String? _normalizeTeamPair(String title) {
-    final parts = title.split(RegExp(r'\s+[xXvV][sS]?\s+'));
-    if (parts.length != 2) return null;
-    final a = _normalize(parts[0]).replaceAll(' ', '');
-    final b = _normalize(parts[1]).replaceAll(' ', '');
+  (String, String)? _splitTeamPair(String title) {
+    final lower = title.toLowerCase();
+    final xIdx = lower.indexOf(' x ');
+    final vsIdx = lower.indexOf(' vs ');
+    final idx = xIdx >= 0 ? xIdx : (vsIdx >= 0 ? vsIdx : -1);
+    if (idx < 0) return null;
+    String a, b;
+    if (xIdx >= 0) {
+      a = title.substring(0, xIdx).trim();
+      b = title.substring(xIdx + 3).trim();
+    } else {
+      a = title.substring(0, vsIdx).trim();
+      b = title.substring(vsIdx + 4).trim();
+    }
     if (a.isEmpty || b.isEmpty) return null;
-    return a.compareTo(b) < 0 ? '${a}_${b}' : '${b}_${a}';
+    return (a, b);
+  }
+
+  bool _teamNamesMatch(String a, String b) {
+    final na = _normalize(a).replaceAll(' ', '');
+    final nb = _normalize(b).replaceAll(' ', '');
+    if (na.isEmpty || nb.isEmpty) return false;
+    if (na == nb) return true;
+    if (na.contains(nb) || nb.contains(na)) return true;
+    final a5 = na.length >= 5 ? na.substring(0, 5) : na;
+    final b5 = nb.length >= 5 ? nb.substring(0, 5) : nb;
+    return a5 == b5;
+  }
+
+  bool _teamPairsMatch(String h1, String a1, String h2, String a2) {
+    return (_teamNamesMatch(h1, h2) && _teamNamesMatch(a1, a2)) ||
+           (_teamNamesMatch(h1, a2) && _teamNamesMatch(a1, h2));
   }
 
   String _formatTime(DateTime dt) {
