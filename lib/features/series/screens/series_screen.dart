@@ -1,4 +1,4 @@
-﻿import 'package:iptv_player/core/utils/adult_filter.dart';
+?import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -104,7 +104,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
       _searchController.clear();
     });
 
-    // SE FOR FAVORITOS, PEGA TODAS AS SÃ‰RIES E FILTRA
+    // SE FOR FAVORITOS, PEGA TODAS AS SÉRIES E FILTRA
     if (catId == 'favorites') {
       final res = await http.get(
           Uri.parse(
@@ -191,7 +191,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: panel,
         title:
-            const Text('Ãrea Restrita', style: TextStyle(color: Colors.white)),
+            const Text('Área Restrita', style: TextStyle(color: Colors.white)),
         content: TextField(
             controller: controller,
             keyboardType: TextInputType.number,
@@ -247,10 +247,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
     final episodes = data['episodes'] as Map<String, dynamic>? ?? {};
     String plot = data['info']?['plot'] ??
         data['info']?['description'] ??
-        'Sinopse nÃ£o disponÃ­vel.';
+        'Sinopse não disponível.';
     String genre = data['info']?['genre'] != null
         ? data['info']['genre'].toString().split(',').first
-        : 'SÃ©rie';
+        : 'Série';
     String duration = data['info']?['duration'] != null
         ? data['info']['duration'].toString()
         : 'Temporadas';
@@ -386,7 +386,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                                     _mostrarEpisodios(
                                                         context, episodes)),
                                             const SizedBox(width: 12),
-                                            // BOTÃƒO DE FAVORITO NA TELA DE DETALHES
+                                            // BOTÃO DE FAVORITO NA TELA DE DETALHES
                                             IconButton(
                                                 style: IconButton.styleFrom(
                                                     backgroundColor: Colors.grey
@@ -506,7 +506,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                 ListView(controller: controller, children: [
                   const Padding(
                       padding: EdgeInsets.all(16.0),
-                      child: Text('Temporadas e EpisÃ³dios',
+                      child: Text('Temporadas e Episódios',
                           style: TextStyle(
                               color: Colors.white,
                               fontSize: 20,
@@ -519,7 +519,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                 color: orange, fontWeight: FontWeight.bold)),
                         children: eps
                             .map((ep) => ListTile(
-                                  title: Text(ep['title'] ?? 'EpisÃ³dio',
+                                  title: Text(ep['title'] ?? 'Episódio',
                                       style:
                                           const TextStyle(color: Colors.white)),
                                   subtitle: Text('EP ${ep['episode_num']}',
@@ -565,7 +565,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
               onChanged: _filterSeries,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
-                hintText: 'Buscar em sÃ©ries...',
+                hintText: 'Buscar em séries...',
                 hintStyle: const TextStyle(color: Colors.grey),
                 prefixIcon: const Icon(Icons.search, color: Colors.grey),
                 filled: true,
@@ -612,14 +612,14 @@ class _SeriesScreenState extends State<SeriesScreen> {
           
           const SizedBox(height: 8),
           
-          // GRID DE SÃ‰RIES
+          // GRID DE SÉRIES
           Expanded(
             child: loading
                 ? Center(child: CircularProgressIndicator(color: orange))
                 : filteredSeries.isEmpty
                     ? const Center(
                         child: Text(
-                          'Nenhuma sÃ©rie encontrada.',
+                          'Nenhuma série encontrada.',
                           style: TextStyle(color: Colors.grey),
                         ),
                       )

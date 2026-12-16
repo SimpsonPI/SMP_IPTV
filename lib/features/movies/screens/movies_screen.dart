@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+?import 'package:flutter/material.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -187,7 +187,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: panel,
         title:
-            const Text('Ãrea Restrita', style: TextStyle(color: Colors.white)),
+            const Text('Área Restrita', style: TextStyle(color: Colors.white)),
         content: TextField(
             controller: controller,
             keyboardType: TextInputType.number,
@@ -237,9 +237,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
         .toList();
     Navigator.pop(context);
 
-    String plot = 'Sinopse nÃ£o disponÃ­vel.';
+    String plot = 'Sinopse não disponível.';
     String duration = 'Filme';
-    String genre = 'LanÃ§amento';
+    String genre = 'Lançamento';
     if (res.statusCode == 200) {
       final data = json.decode(res.body);
       plot = data['info']?['plot'] ?? data['info']?['description'] ?? plot;
