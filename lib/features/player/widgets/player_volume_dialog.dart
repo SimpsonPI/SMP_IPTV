@@ -34,9 +34,9 @@ class _PlayerVolumeDialogState extends State<PlayerVolumeDialog> {
         width: 250,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.85),
+          color: const Color(0xFF211A15),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white12, width: 1),
+          border: Border.all(color: const Color(0xFF2A211C), width: 1),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -45,9 +45,10 @@ class _PlayerVolumeDialogState extends State<PlayerVolumeDialog> {
             const SizedBox(height: 10),
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                activeTrackColor: Colors.deepOrange,
-                thumbColor: Colors.deepOrange,
-                overlayColor: Colors.deepOrange.withOpacity(0.2),
+                activeTrackColor: const Color(0xFFFF6D1A),
+                thumbColor: const Color(0xFFFF8A00),
+                overlayColor:
+                    const Color(0xFFFF8A00).withValues(alpha: 0.2),
               ),
               child: Slider(
                 value: _volume,

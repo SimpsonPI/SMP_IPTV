@@ -1,4 +1,4 @@
-?import 'package:iptv_player/core/utils/adult_filter.dart';
+import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -33,9 +33,14 @@ class _SeriesScreenState extends State<SeriesScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ParentalControlService _parental = ParentalControlService();
 
-  final Color orange = Colors.deepOrange;
-  final Color bg = const Color(0xFF3F1D00);
-  final Color panel = const Color(0xFF552700);
+  static const Color orange = Color(0xFFFF6D1A);
+  static const Color bg = Color(0xFF070503);
+  static const Color panel = Color(0xFF16110D);
+  static const Color elevated = Color(0xFF211A15);
+  static const Color primaryText = Color(0xFFF5F1EA);
+  static const Color secondaryText = Color(0xFFB9A995);
+  static const Color disabledText = Color(0xFF7C6E61);
+  static const Color border = Color(0xFF2A211C);
   final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
   @override
   void initState() {
@@ -140,8 +145,9 @@ class _SeriesScreenState extends State<SeriesScreen> {
           headers: headers);
       if (res.statusCode == 200) {
         final data = json.decode(res.body) as List;
-        List<dynamic> adultSeries =
-            data.where((s) => AdultFilter.isAdult(s['name'].toString())).toList();
+        List<dynamic> adultSeries = data
+            .where((s) => AdultFilter.isAdult(s['name'].toString()))
+            .toList();
         _cacheSeries[catId] = adultSeries;
         setState(() {
           seriesList = adultSeries;
@@ -159,8 +165,9 @@ class _SeriesScreenState extends State<SeriesScreen> {
     final res = await http.get(Uri.parse(url), headers: headers);
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
-      List<dynamic> safeSeries =
-          data.where((s) => !AdultFilter.isAdult(s['name'].toString())).toList();
+      List<dynamic> safeSeries = data
+          .where((s) => !AdultFilter.isAdult(s['name'].toString()))
+          .toList();
       _cacheSeries[catId] = safeSeries;
       setState(() {
         seriesList = safeSeries;
@@ -191,21 +198,23 @@ class _SeriesScreenState extends State<SeriesScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: panel,
         title:
-            const Text('Área Restrita', style: TextStyle(color: Colors.white)),
+            const Text('Área Restrita',
+                style: TextStyle(color: primaryText)),
         content: TextField(
             controller: controller,
             keyboardType: TextInputType.number,
             obscureText: true,
             maxLength: 4,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: primaryText),
             decoration: const InputDecoration(
                 labelText: 'Digite o PIN',
-                labelStyle: TextStyle(color: Colors.deepOrange))),
+                labelStyle: TextStyle(color: secondaryText))),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child:
-                  const Text('Cancelar', style: TextStyle(color: Colors.grey))),
+                  const Text('Cancelar',
+                      style: TextStyle(color: secondaryText))),
           ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: orange),
               onPressed: () async {
@@ -230,7 +239,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
         context: context,
         barrierDismissible: false,
         builder: (_) => const Center(
-            child: CircularProgressIndicator(color: Colors.deepOrange)));
+            child: CircularProgressIndicator(color: orange)));
     final res = await http.get(
         Uri.parse(
             '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_series_info&series_id=${s['series_id']}'),
@@ -257,6 +266,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
     if (!mounted) return;
 
     final isFav = favoriteIds.contains(s['series_id'].toString());
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
 
     Navigator.push(
         context,
@@ -265,10 +275,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
                   backgroundColor: bg,
                   body: CustomScrollView(slivers: [
                     SliverAppBar(
-                        expandedHeight: 450,
+                        expandedHeight: isMobile ? 360 : 450,
                         pinned: true,
                         backgroundColor: bg,
-                        iconTheme: const IconThemeData(color: Colors.white),
+                        iconTheme: const IconThemeData(color: primaryText),
                         flexibleSpace: FlexibleSpaceBar(
                             background: Stack(fit: StackFit.expand, children: [
                           Image.network(s['cover'] ?? '',
@@ -287,121 +297,137 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                       end: Alignment.bottomCenter,
                                       colors: [
                                 Colors.transparent,
-                                Color(0xFF3F1D00)
+                                Color(0xFF070503)
                               ],
                                       stops: [
                                 0.4,
                                 1.0
                               ]))),
                           Positioned(
-                              bottom: 40,
-                              left: 20,
-                              right: 20,
+                              bottom: isMobile ? 20 : 40,
+                              left: isMobile ? 12 : 20,
+                              right: isMobile ? 12 : 20,
                               child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     ClipRRect(
                                         borderRadius: BorderRadius.circular(12),
                                         child: Image.network(s['cover'] ?? '',
-                                            width: 140,
+                                            width: isMobile ? 96 : 140,
                                             fit: BoxFit.cover,
-                                            cacheWidth: 140)),
-                                    const SizedBox(width: 20),
+                                            cacheWidth:
+                                                isMobile ? 96 : 140)),
+                                    SizedBox(width: isMobile ? 12 : 20),
                                     Expanded(
                                         child: Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                          Row(children: [
+                                          Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              children: [
                                             Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
                                                         horizontal: 8,
                                                         vertical: 4),
                                                 decoration: BoxDecoration(
-                                                    color: Colors.deepOrange,
+                                                    color: orange,
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                             4)),
                                                 child: Text(duration,
                                                     style: const TextStyle(
-                                                        color: Colors.white,
+                                                        color: primaryText,
                                                         fontSize: 12,
                                                         fontWeight:
                                                             FontWeight.bold))),
-                                            const SizedBox(width: 8),
                                             Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
                                                         horizontal: 8,
                                                         vertical: 4),
                                                 decoration: BoxDecoration(
-                                                    color: Colors.grey
+                                                    color: secondaryText
                                                         .withOpacity(0.3),
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                             4)),
                                                 child: Text(genre,
                                                     style: const TextStyle(
-                                                        color: Colors.white,
+                                                        color: primaryText,
                                                         fontSize: 12))),
                                           ]),
                                           const SizedBox(height: 12),
                                           Text(s['name'] ?? '',
-                                              style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 32,
+                                              style: TextStyle(
+                                                  color: primaryText,
+                                                  fontSize: isMobile ? 20 : 32,
                                                   fontWeight: FontWeight.bold),
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis),
                                           const SizedBox(height: 12),
                                           Text(plot,
-                                              maxLines: 3,
+                                              maxLines: isMobile ? 2 : 3,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
-                                                  color: Colors.grey,
+                                                  color: secondaryText,
                                                   fontSize: 14)),
                                           const SizedBox(height: 20),
-                                          Row(children: [
+                                          Wrap(
+                                              spacing: 8,
+                                              runSpacing: 8,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
                                             ElevatedButton.icon(
                                                 style: ElevatedButton.styleFrom(
                                                     backgroundColor:
-                                                        Colors.deepOrange,
+                                                        orange,
                                                     foregroundColor:
-                                                        Colors.white,
+                                                        primaryText,
                                                     padding:
-                                                        const EdgeInsets.symmetric(
-                                                            horizontal: 24,
-                                                            vertical: 12),
+                                                        EdgeInsets.symmetric(
+                                                            horizontal:
+                                                                isMobile
+                                                                    ? 16
+                                                                    : 24,
+                                                            vertical: isMobile
+                                                                ? 10
+                                                                : 12),
                                                     shape: RoundedRectangleBorder(
                                                         borderRadius:
                                                             BorderRadius.circular(
                                                                 8))),
                                                 icon: const Icon(
                                                     Icons.play_arrow),
-                                                label: const Text('Assistir',
+                                                label: Text('Assistir',
                                                     style: TextStyle(
-                                                        fontSize: 16)),
+                                                        fontSize: isMobile
+                                                            ? 14
+                                                            : 16)),
                                                 onPressed: () =>
                                                     _mostrarEpisodios(
                                                         context, episodes)),
-                                            const SizedBox(width: 12),
                                             // BOTÃO DE FAVORITO NA TELA DE DETALHES
                                             IconButton(
                                                 style: IconButton.styleFrom(
-                                                    backgroundColor: Colors.grey
+                                                    backgroundColor:
+                                                        secondaryText
                                                         .withOpacity(0.3),
                                                     padding:
-                                                        const EdgeInsets.all(
-                                                            12)),
+                                                        EdgeInsets.all(
+                                                            isMobile ? 8 : 12)),
                                                 icon: Icon(
                                                     isFav
                                                         ? Icons.favorite
                                                         : Icons.favorite_border,
                                                     color: isFav
                                                         ? Colors.red
-                                                        : Colors.white,
-                                                    size: 28),
+                                                        : primaryText,
+                                                    size:
+                                                        isMobile ? 24 : 28),
                                                 onPressed: () async {
                                                   await _toggleFavorite(
                                                       s['series_id']
@@ -425,7 +451,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                           horizontal: 20.0),
                                       child: Text('Mais como este',
                                           style: TextStyle(
-                                              color: Colors.white,
+                                              color: primaryText,
                                               fontSize: 20,
                                               fontWeight: FontWeight.bold))),
                                   const SizedBox(height: 16),
@@ -470,8 +496,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                                                               __,
                                                                               ___) =>
                                                                           Container(
-                                                                              color: panel,
-                                                                              child: const Icon(Icons.tv, color: Colors.grey))))),
+                                                                              color: elevated,
+                                                                              child: const Icon(Icons.tv, color: disabledText))))),
                                                           const SizedBox(
                                                               height: 8),
                                                           Text(
@@ -508,7 +534,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                       padding: EdgeInsets.all(16.0),
                       child: Text('Temporadas e Episódios',
                           style: TextStyle(
-                              color: Colors.white,
+                              color: primaryText,
                               fontSize: 20,
                               fontWeight: FontWeight.bold))),
                   ...episodes.keys.map((season) {
@@ -521,10 +547,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
                             .map((ep) => ListTile(
                                   title: Text(ep['title'] ?? 'Episódio',
                                       style:
-                                          const TextStyle(color: Colors.white)),
+                                          const TextStyle(color: primaryText)),
                                   subtitle: Text('EP ${ep['episode_num']}',
                                       style:
-                                          const TextStyle(color: Colors.grey)),
+                                          const TextStyle(color: secondaryText)),
                                   trailing: const Icon(Icons.play_circle_fill,
                                       color: Colors.green),
                                   onTap: () {
@@ -551,7 +577,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                 ])));
   }
 
-    @override
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bg,
@@ -563,11 +589,11 @@ class _SeriesScreenState extends State<SeriesScreen> {
             child: TextField(
               controller: _searchController,
               onChanged: _filterSeries,
-              style: const TextStyle(color: Colors.white),
+              style: const TextStyle(color: primaryText),
               decoration: InputDecoration(
                 hintText: 'Buscar em séries...',
-                hintStyle: const TextStyle(color: Colors.grey),
-                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                hintStyle: const TextStyle(color: disabledText),
+                prefixIcon: const Icon(Icons.search, color: secondaryText),
                 filled: true,
                 fillColor: panel,
                 border: OutlineInputBorder(
@@ -577,7 +603,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
               ),
             ),
           ),
-          
+
           // CATEGORIAS
           SizedBox(
             height: 50,
@@ -587,14 +613,15 @@ class _SeriesScreenState extends State<SeriesScreen> {
               itemCount: categories.length,
               itemBuilder: (ctx, i) {
                 final cat = categories[i];
-                bool isSelected = selectedCategoryId == cat['category_id'].toString();
+                bool isSelected =
+                    selectedCategoryId == cat['category_id'].toString();
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     label: Text(
                       cat['category_name'],
                       style: TextStyle(
-                        color: isSelected ? Colors.white : Colors.grey,
+                        color: isSelected ? primaryText : secondaryText,
                         fontSize: 12,
                       ),
                     ),
@@ -602,16 +629,18 @@ class _SeriesScreenState extends State<SeriesScreen> {
                     selectedColor: orange,
                     backgroundColor: panel,
                     showCheckmark: false,
-                    side: BorderSide(color: isSelected ? orange : Colors.white12),
-                    onSelected: (_) => _loadSeries(cat['category_id'].toString()),
+                    side:
+                        BorderSide(color: isSelected ? orange : border),
+                    onSelected: (_) =>
+                        _loadSeries(cat['category_id'].toString()),
                   ),
                 );
               },
             ),
           ),
-          
+
           const SizedBox(height: 8),
-          
+
           // GRID DE SÉRIES
           Expanded(
             child: loading
@@ -620,17 +649,23 @@ class _SeriesScreenState extends State<SeriesScreen> {
                     ? const Center(
                         child: Text(
                           'Nenhuma série encontrada.',
-                          style: TextStyle(color: Colors.grey),
+                          style: TextStyle(color: secondaryText),
                         ),
                       )
                     : GridView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
                         // SEM O 'CONST' AQUI E COM O MEDIAQUERY
                         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: MediaQuery.of(context).size.width < 800 ? 110 : 160,
+                          maxCrossAxisExtent:
+                              MediaQuery.of(context).size.width < 800
+                                  ? 110
+                                  : 160,
                           childAspectRatio: 0.60,
-                          crossAxisSpacing: MediaQuery.of(context).size.width < 800 ? 8 : 12,
-                          mainAxisSpacing: MediaQuery.of(context).size.width < 800 ? 12 : 16,
+                          crossAxisSpacing:
+                              MediaQuery.of(context).size.width < 800 ? 8 : 12,
+                          mainAxisSpacing:
+                              MediaQuery.of(context).size.width < 800 ? 12 : 16,
                         ),
                         itemCount: filteredSeries.length,
                         itemBuilder: (ctx, i) {
@@ -648,10 +683,15 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                       s['cover'] ?? '',
                                       fit: BoxFit.cover,
                                       width: double.infinity,
-                                      cacheWidth: MediaQuery.of(context).size.width < 800 ? 110 : 160,
+                                      cacheWidth:
+                                          MediaQuery.of(context).size.width <
+                                                  800
+                                              ? 110
+                                              : 160,
                                       errorBuilder: (_, __, ___) => Container(
-                                        color: panel,
-                                        child: const Icon(Icons.tv, color: Colors.grey),
+                                        color: elevated,
+                                        child: const Icon(Icons.tv,
+                                            color: disabledText),
                                       ),
                                     ),
                                   ),
@@ -662,7 +702,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: primaryText,
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -678,5 +718,3 @@ class _SeriesScreenState extends State<SeriesScreen> {
     );
   }
 }
-
-

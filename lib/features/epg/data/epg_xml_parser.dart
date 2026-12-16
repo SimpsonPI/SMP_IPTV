@@ -36,9 +36,8 @@ class EpgXmlParser {
       final channelId = programme.getAttribute('channel') ?? '';
       final startStr = programme.getAttribute('start') ?? '';
       final stopStr = programme.getAttribute('stop') ?? '';
-      final title =
-          programme.findElements('title').firstOrNull?.innerText ??
-              'Sem título';
+      final title = programme.findElements('title').firstOrNull?.innerText ??
+          'Sem título';
 
       final key = channelId.toLowerCase();
       if (!channelMap.containsKey(key)) continue;
@@ -46,8 +45,8 @@ class EpgXmlParser {
       final channelName = channelMap[key]!;
       epgMap.putIfAbsent(channelName, () => []);
 
-      final startDt = EpgTimeParser.parse(startStr);
-      final stopDt = EpgTimeParser.parse(stopStr);
+      final startDt = EpgTimeParser.parse(startStr).toLocal();
+      final stopDt = EpgTimeParser.parse(stopStr).toLocal();
       final horaInicio = EpgTimeParser.formatHour(startDt);
 
       epgMap[channelName]!.add(EpgProgramItem(
@@ -56,6 +55,10 @@ class EpgXmlParser {
         start: startDt,
         stop: stopDt,
       ));
+    }
+
+    for (final programs in epgMap.values) {
+      programs.sort((a, b) => a.localStart.compareTo(b.localStart));
     }
 
     return EpgXmlParseResult(

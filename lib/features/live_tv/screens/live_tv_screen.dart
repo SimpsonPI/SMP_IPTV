@@ -1,4 +1,5 @@
-﻿import 'package:iptv_player/features/live_tv/widgets/category_drawer.dart';
+import 'dart:async';
+import 'package:iptv_player/features/live_tv/widgets/category_drawer.dart';
 import 'package:iptv_player/features/live_tv/widgets/category_sidebar.dart';
 import 'package:iptv_player/features/live_tv/widgets/channel_list.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/storage/parental_control_service.dart';
 import 'package:iptv_player/core/storage/favorites_service.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
+import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
+import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
 
 class LiveTvScreen extends StatefulWidget {
   final String server;
@@ -33,16 +36,27 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   bool loadingChannels = false;
   final TextEditingController _searchController = TextEditingController();
   final ParentalControlService _parental = ParentalControlService();
+  final EpgXmlRepository _epgRepository = EpgXmlRepository();
+  StreamSubscription<void>? _epgUpdateSubscription;
 
-  final Color bgColor = const Color(0xFF3F1D00);
-  final Color panelColor = const Color(0xFF552700);
-  final Color orangeColor = Colors.deepOrange;
+  final Color bgColor = const Color(0xFF070503);
+  final Color panelColor = const Color(0xFF16110D);
+  final Color orangeColor = const Color(0xFFFF6D1A);
 
   @override
   void initState() {
     super.initState();
+    _epgUpdateSubscription = _epgRepository.updates.listen((_) {
+      _refreshVisibleChannelsWithEpg();
+    });
     _loadFavorites();
     _loadCategories();
+  }
+
+  @override
+  void dispose() {
+    _epgUpdateSubscription?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadFavorites() async {
@@ -51,6 +65,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   }
 
   Future<void> _loadCategories() async {
+    await _epgRepository.loadEpg(forceRefresh: false);
+    if (!mounted) return;
+
     final res = await http.get(Uri.parse(
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_categories'));
     if (res.statusCode == 200) {
@@ -112,16 +129,83 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
             .toList();
       }
 
-      listToShow.sort((a, b) => a['name']
+      final now = DateTime.now().toLocal();
+      final channelsWithEpg = listToShow
+          .map((channel) => _attachCurrentProgram(
+                Map<String, dynamic>.from(channel),
+                now,
+              ))
+          .toList();
+
+      channelsWithEpg.sort((a, b) => a['name']
           .toString()
           .toLowerCase()
           .compareTo(b['name'].toString().toLowerCase()));
       setState(() {
-        channels = listToShow;
-        filteredChannels = listToShow;
+        channels = channelsWithEpg;
+        filteredChannels = channelsWithEpg;
         loadingChannels = false;
       });
     }
+  }
+
+  Map<String, dynamic> _attachCurrentProgram(
+    Map<String, dynamic> channel,
+    DateTime now,
+  ) {
+    final programs = _epgRepository.getProgramsForChannel(
+      epgChannelId: channel['epg_channel_id']?.toString(),
+      channelName: channel['name']?.toString(),
+    );
+
+    String epgTitle = '';
+    String epgStart = '';
+    String epgEnd = '';
+    double epgProgress = 0;
+
+    for (final program in programs) {
+      final start = program.localStart;
+      final stop = program.localStop;
+      if (!now.isBefore(start) && now.isBefore(stop)) {
+        final duration = stop.difference(start).inMilliseconds;
+        final elapsed = now.difference(start).inMilliseconds;
+        epgTitle = program.title;
+        epgStart = EpgTimeParser.formatHour(start);
+        epgEnd = EpgTimeParser.formatHour(stop);
+        epgProgress =
+            duration > 0 ? (elapsed / duration).clamp(0.0, 1.0).toDouble() : 0;
+        break;
+      }
+    }
+
+    channel.addAll({
+      'epg_title': epgTitle,
+      'epg_start': epgStart,
+      'epg_end': epgEnd,
+      'epg_progress': epgProgress,
+    });
+    return channel;
+  }
+
+  void _refreshVisibleChannelsWithEpg() {
+    if (!mounted || channels.isEmpty) return;
+    final now = DateTime.now().toLocal();
+    final updatedChannels = channels
+        .map((channel) => _attachCurrentProgram(
+              Map<String, dynamic>.from(channel),
+              now,
+            ))
+        .toList();
+    final query = _searchController.text.trim().toLowerCase();
+    setState(() {
+      channels = updatedChannels;
+      filteredChannels = query.isEmpty
+          ? updatedChannels
+          : updatedChannels
+              .where((channel) =>
+                  channel['name'].toString().toLowerCase().contains(query))
+              .toList();
+    });
   }
 
   Future<bool> _pedirPin() async {
@@ -131,8 +215,8 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         backgroundColor: panelColor,
-        title: const Text('ÃƒÂrea Restrita',
-            style: TextStyle(color: Colors.white)),
+        title:
+            const Text('Área Restrita', style: TextStyle(color: Colors.white)),
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.number,
@@ -141,13 +225,13 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
           style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(
               labelText: 'Digite o PIN',
-              labelStyle: TextStyle(color: Colors.deepOrange)),
+              labelStyle: TextStyle(color: Color(0xFFB9A995))),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child:
-                  const Text('Cancelar', style: TextStyle(color: Colors.grey))),
+              child: const Text('Cancelar',
+                  style: TextStyle(color: Color(0xFFB9A995)))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: orangeColor),
             onPressed: () async {
@@ -214,7 +298,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // DETECÃƒâ€¡ÃƒÆ’O ROBUSTA DE MOBILE
+    // DETECÇÃO ROBUSTA DE MOBILE
     final size = MediaQuery.sizeOf(context);
     final isMobile = size.width < 700 || size.shortestSide < 600;
 
@@ -223,7 +307,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         backgroundColor: bgColor,
         appBar: AppBar(
           backgroundColor: panelColor,
-          iconTheme: const IconThemeData(color: Colors.deepOrange),
+          iconTheme: const IconThemeData(color: Color(0xFFFF8A00)),
           title: const Text('TV AO VIVO',
               style:
                   TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
@@ -242,7 +326,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       backgroundColor: bgColor,
       appBar: AppBar(
         backgroundColor: panelColor,
-        iconTheme: const IconThemeData(color: Colors.deepOrange),
+        iconTheme: const IconThemeData(color: Color(0xFFFF8A00)),
         title: const Text('TV AO VIVO',
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
@@ -260,5 +344,3 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     );
   }
 }
-
-

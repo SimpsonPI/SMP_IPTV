@@ -8,6 +8,32 @@ class XtreamService {
     'Accept': 'application/json, text/plain, */*',
   };
 
+  static Future<String> getFullXmltv({
+    required String server,
+    required String username,
+    required String password,
+  }) async {
+    final baseServer =
+        server.endsWith('/') ? server.substring(0, server.length - 1) : server;
+    final uri = Uri.parse('$baseServer/xmltv.php').replace(
+      queryParameters: {
+        'username': username,
+        'password': password,
+      },
+    );
+    final response = await http
+        .get(uri, headers: _headers)
+        .timeout(const Duration(minutes: 5));
+    if (response.statusCode != 200) {
+      throw Exception(
+          'XMLTV request failed with status ${response.statusCode}');
+    }
+    if (response.body.trim().isEmpty) {
+      throw const FormatException('XMLTV response is empty');
+    }
+    return response.body;
+  }
+
   // 1. LOGIN
   static Future<bool> login({
     required String server,

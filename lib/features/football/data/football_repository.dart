@@ -14,8 +14,15 @@ class _EpgMatch {
   final String homeTeam;
   final String awayTeam;
   final String cleanTitle;
+  final DateTime startTime;
   final List<Map<String, dynamic>> channels;
-  _EpgMatch({required this.homeTeam, required this.awayTeam, required this.cleanTitle, required this.channels});
+  _EpgMatch({
+    required this.homeTeam,
+    required this.awayTeam,
+    required this.cleanTitle,
+    required this.startTime,
+    required this.channels,
+  });
 }
 
 class FootballRepository {
@@ -51,7 +58,7 @@ class FootballRepository {
     // Index EPG: lista de jogos detectados no EPG com seus canais
     final List<_EpgMatch> epgMatches = [];
     final Map<String, _EpgMatch> epgByCleanTitle = {};
-    final now = DateTime.now();
+    final now = DateTime.now().toLocal();
 
     for (final ch in channels) {
       final channelName = ch['name']?.toString() ?? '';
@@ -67,11 +74,11 @@ class FootballRepository {
       );
 
       for (final program in programs) {
-        final sameDay = program.start.year == now.year &&
-            program.start.month == now.month &&
-            program.start.day == now.day;
+        final programStart = program.start.toLocal();
+        final programStop = program.stop.toLocal();
+        final sameDay = _sameLocalDay(programStart, now);
         if (!sameDay) continue;
-        if (program.stop.isBefore(now)) continue;
+        if (!now.isBefore(programStop)) continue;
         if (!MatchDetector.isMatch(program.title)) continue;
 
         final clean = MatchDetector.cleanTitle(program.title);
@@ -90,6 +97,7 @@ class FootballRepository {
             homeTeam: parts.$1,
             awayTeam: parts.$2,
             cleanTitle: clean,
+            startTime: programStart,
             channels: [ch],
           );
           epgByCleanTitle[clean] = entry;
@@ -106,12 +114,20 @@ class FootballRepository {
       final espnTitle = '${espn.homeTeam} x ${espn.awayTeam}';
       final espnParts = _splitTeamPair(espnTitle);
       if (espnParts == null) continue;
+      final espnStartLocal = espn.startTime.toLocal();
 
       // Tenta achar canais no EPG: exato primeiro, depois fuzzy
       List<Map<String, dynamic>> foundChannels = [];
-      final matchedEpg = epgMatches.where((e) => _teamPairsMatch(
-        espnParts.$1, espnParts.$2, e.homeTeam, e.awayTeam,
-      )).toList();
+      final matchedEpg = epgMatches
+          .where((e) =>
+              _sameLocalDay(e.startTime, espnStartLocal) &&
+              _teamPairsMatch(
+                espnParts.$1,
+                espnParts.$2,
+                e.homeTeam,
+                e.awayTeam,
+              ))
+          .toList();
       for (final m in matchedEpg) {
         foundChannels.addAll(m.channels);
         usedEpgTitles.add(m.cleanTitle);
@@ -124,7 +140,7 @@ class FootballRepository {
 
       result[espnTitle] = FootballMatch(
         title: espnTitle,
-        time: _formatTime(espn.startTime),
+        time: _formatTime(espnStartLocal),
         channels: foundChannels,
         groupName: espn.league,
         isLive: isLive,
@@ -213,6 +229,14 @@ class FootballRepository {
   bool _teamPairsMatch(String h1, String a1, String h2, String a2) {
     return (_teamNamesMatch(h1, h2) && _teamNamesMatch(a1, a2)) ||
            (_teamNamesMatch(h1, a2) && _teamNamesMatch(a1, h2));
+  }
+
+  bool _sameLocalDay(DateTime first, DateTime second) {
+    final firstLocal = first.toLocal();
+    final secondLocal = second.toLocal();
+    return firstLocal.year == secondLocal.year &&
+        firstLocal.month == secondLocal.month &&
+        firstLocal.day == secondLocal.day;
   }
 
   String _formatTime(DateTime dt) {

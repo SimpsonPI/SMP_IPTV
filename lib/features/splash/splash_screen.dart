@@ -18,6 +18,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   // 0.34 = 1.19s no total. Sincronize com o "hit" do áudio.
   static const double _smpStartAt = 0.34;
   static const double _smpSettleAt = 0.52;
+  static const double _flashPeakAt = 0.34;
   static const double _exitStartAt = 0.88;
 
   late final AnimationController _controller;
@@ -103,33 +104,46 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
           // Fase 1: logo "S"
           double sOpacity = 0;
-          double sScale = 0.6;
-          if (t < 0.05) {
-            final l = _clamp01(t / 0.05);
+          double sScale = 0.85;
+          double sSlideY = 0.45;
+          if (t < 0.10) {
+            final l = _clamp01(t / 0.10);
             sOpacity = Curves.easeOut.transform(l);
-            sScale = _lerp(0.6, 1.0, Curves.easeOutCubic.transform(l));
+            final eased = Curves.easeOutCubic.transform(l);
+            sScale = _lerp(0.85, 1.0, eased);
+            sSlideY = _lerp(0.45, 0.0, eased);
           } else if (t < _smpStartAt) {
-            final l = _clamp01((t - 0.05) / (_smpStartAt - 0.05));
+            final l = _clamp01((t - 0.10) / (_smpStartAt - 0.10));
             sOpacity = 1.0;
-            sScale = _lerp(1.0, 1.12, Curves.easeOut.transform(l));
-          } else if (t < _smpStartAt + 0.12) {
-            final l = _clamp01((t - _smpStartAt) / 0.12);
+            sScale = _lerp(1.0, 1.05, Curves.easeOut.transform(l));
+            sSlideY = 0;
+          } else if (t < _smpStartAt + 0.08) {
+            final l = _clamp01((t - _smpStartAt) / 0.08);
             sOpacity = 1.0 - l;
-            sScale = _lerp(1.12, 1.35, Curves.easeIn.transform(l));
+            sScale = _lerp(1.05, 0.45, Curves.easeInCubic.transform(l));
+            sSlideY = 0;
+          } else {
+            sScale = 0.45;
+            sSlideY = 0;
           }
 
           // Fase 2: logo "SMP"
           double smpOpacity = 0;
-          double smpScale = 0.75;
+          double smpScale = 0.55;
           if (t >= _smpStartAt) {
-            if (t < _smpSettleAt) {
-              final l = _clamp01((t - _smpStartAt) / (_smpSettleAt - _smpStartAt));
-              smpOpacity = Curves.easeOut.transform(l);
-              smpScale = _lerp(0.75, 1.06, Curves.easeOutCubic.transform(l));
-            } else if (t < _smpSettleAt + 0.1) {
-              final l = _clamp01((t - _smpSettleAt) / 0.1);
-              smpOpacity = 1.0;
-              smpScale = _lerp(1.06, 1.0, Curves.easeOut.transform(l));
+            if (t < _smpStartAt + 0.08) {
+              final l = _clamp01((t - _smpStartAt) / 0.08);
+              smpOpacity = _lerp(0.0, 0.6, Curves.easeOut.transform(l));
+              smpScale =
+                  _lerp(0.55, 1.15, Curves.easeOutCubic.transform(l));
+            } else if (t < _smpSettleAt) {
+              final l = _clamp01(
+                  (t - (_smpStartAt + 0.08)) /
+                      (_smpSettleAt - (_smpStartAt + 0.08)));
+              final eased = Curves.easeOutBack.transform(l);
+              smpOpacity =
+                  _lerp(0.6, 1.0, eased).clamp(0.0, 1.0).toDouble();
+              smpScale = _lerp(1.15, 1.0, eased);
             } else {
               smpOpacity = 1.0;
               smpScale = 1.0;
@@ -142,6 +156,29 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             final ramp = _clamp01((t - _smpSettleAt) / 0.08);
             final wave = 0.65 + 0.35 * math.sin((t - _smpSettleAt) * 14);
             glow = ramp * wave.clamp(0.0, 1.0);
+          }
+          if (t >= _smpStartAt) {
+            var transitionGlow = 0.0;
+            if (t < _smpSettleAt) {
+              final ramp = _clamp01((t - _smpStartAt) / 0.08);
+              final fade = 1.0 -
+                  _clamp01((t - (_smpStartAt + 0.08)) /
+                      (_smpSettleAt - (_smpStartAt + 0.08)));
+              transitionGlow = ramp * fade;
+            }
+            glow = math.max(glow, transitionGlow);
+            glow *=
+                1 + 0.6 * (1 - _clamp01((t - _smpStartAt) / 0.10));
+            glow = _clamp01(glow);
+          }
+
+          double flashOpacity = 0;
+          if (t >= _flashPeakAt - 0.02 && t <= _flashPeakAt) {
+            final l = _clamp01((t - (_flashPeakAt - 0.02)) / 0.02);
+            flashOpacity = 0.35 * Curves.easeIn.transform(l);
+          } else if (t > _flashPeakAt && t <= _flashPeakAt + 0.08) {
+            final l = _clamp01((t - _flashPeakAt) / 0.08);
+            flashOpacity = 0.35 * (1 - Curves.easeOut.transform(l));
           }
 
           // Fade-out final
@@ -177,23 +214,26 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
                 // Imagem 1: S (branco removido via ColorFilter)
                 if (sOpacity > 0)
-                  Center(
-                    child: Opacity(
-                      opacity: sOpacity,
-                      child: Transform.scale(
-                        scale: sScale,
-                        child: ColorFiltered(
-                          colorFilter: const ColorFilter.matrix([
-                            1, 0, 0, 0, 0,
-                            0, 1, 0, 0, 0,
-                            0, 0, 1, 0, 0,
-                            3, 0, -3, 0, 0, // alpha = 3*R - 3*B → branco = 0, dourado = 255
-                          ]),
-                          child: Image.asset(
-                            'assets/images/logo_s.png',
-                            width: sSize,
-                            height: sSize,
-                            fit: BoxFit.contain,
+                  Transform.translate(
+                    offset: Offset(0, size.height * sSlideY),
+                    child: Center(
+                      child: Opacity(
+                        opacity: sOpacity,
+                        child: Transform.scale(
+                          scale: sScale,
+                          child: ColorFiltered(
+                            colorFilter: const ColorFilter.matrix([
+                              1, 0, 0, 0, 0,
+                              0, 1, 0, 0, 0,
+                              0, 0, 1, 0, 0,
+                              3, 0, -3, 0, 0, // alpha = 3*R - 3*B → branco = 0, dourado = 255
+                            ]),
+                            child: Image.asset(
+                              'assets/images/logo_s.png',
+                              width: sSize,
+                              height: sSize,
+                              fit: BoxFit.contain,
+                            ),
                           ),
                         ),
                       ),
@@ -227,6 +267,16 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                       ),
                     ),
                   ),
+
+                  if (flashOpacity > 0)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: Container(
+                          color: const Color(0xFFFFE0A0)
+                              .withValues(alpha: flashOpacity),
+                        ),
+                      ),
+                    ),
               ],
             ),
           );

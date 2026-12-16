@@ -1,3 +1,5 @@
+import 'epg_time_parser.dart';
+
 class EpgProgramItem {
   final String title;
   final String startFormatted;
@@ -10,4 +12,20 @@ class EpgProgramItem {
     required this.start,
     required this.stop,
   });
+
+  DateTime get localStart => start.toLocal();
+
+  DateTime get localStop => stop.toLocal();
+
+  String get endFormatted => EpgTimeParser.formatHour(localStop);
+
+  Duration get duration {
+    final value = localStop.difference(localStart);
+    return value.isNegative ? Duration.zero : value;
+  }
+
+  bool get isCurrent {
+    final now = DateTime.now().toLocal();
+    return !now.isBefore(localStart) && now.isBefore(localStop);
+  }
 }

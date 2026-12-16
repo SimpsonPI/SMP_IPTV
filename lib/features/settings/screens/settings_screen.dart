@@ -23,7 +23,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final m3uController = TextEditingController();
 
   String _loginType = 'xtream';
-  final Color orange = Colors.deepOrange;
+  final Color orange = const Color(0xFFFF6D1A);
   bool _isLoading = false;
 
   @override
@@ -80,11 +80,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF3F1D00),
+      backgroundColor: const Color(0xFF070503),
       appBar: AppBar(
-          backgroundColor: const Color(0xFF552700),
-          iconTheme: IconThemeData(color: orange),
-          title: const Text('AJUSTES', style: TextStyle(color: Colors.white))),
+          backgroundColor: const Color(0xFF16110D),
+          iconTheme: const IconThemeData(color: Color(0xFFFF8A00)),
+          title: const Text('AJUSTES',
+              style: TextStyle(color: Color(0xFFF5F1EA)))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -110,24 +111,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           if (_loginType == 'xtream') ...[
             TextField(
                 controller: serverController,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: Color(0xFFF5F1EA)),
                 decoration:
                     _inputDeco('Servidor (URL)', 'http://servidor.com')),
             const SizedBox(height: 12),
             TextField(
                 controller: userController,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: Color(0xFFF5F1EA)),
                 decoration: _inputDeco('Usuário', '')),
             const SizedBox(height: 12),
             TextField(
                 controller: passwordController,
                 obscureText: true,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: Color(0xFFF5F1EA)),
                 decoration: _inputDeco('Senha', '')),
           ] else ...[
             TextField(
                 controller: m3uController,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: Color(0xFFF5F1EA)),
                 decoration:
                     _inputDeco('Link M3U', 'http://servidor.com/get.php?...')),
           ],
@@ -136,7 +137,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             height: 50,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                  backgroundColor: orange, foregroundColor: Colors.white),
+                  backgroundColor: orange,
+                  foregroundColor: const Color(0xFFF5F1EA)),
               onPressed: _isLoading ? null : _salvar,
               child: _isLoading
                   ? const CircularProgressIndicator(color: Colors.white)
@@ -145,15 +147,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 32),
-          const Divider(color: Colors.white12),
+          const Divider(color: Color(0xFF2A211C)),
           const SizedBox(height: 16),
           Card(
-            color: const Color(0xFF552700),
+            color: const Color(0xFF16110D),
             child: ListTile(
               leading: Icon(Icons.lock, color: orange),
               title: const Text('Controle dos Pais',
-                  style: TextStyle(color: Colors.white)),
-              trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+                  style: TextStyle(color: Color(0xFFF5F1EA))),
+              trailing: const Icon(Icons.chevron_right,
+                  color: Color(0xFF7C6E61)),
               onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -169,10 +172,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      hintStyle: const TextStyle(color: Colors.grey),
-      labelStyle: TextStyle(color: orange),
+      hintStyle: const TextStyle(color: Color(0xFF7C6E61)),
+      labelStyle: const TextStyle(color: Color(0xFFB9A995)),
       filled: true,
-      fillColor: const Color(0xFF552700),
+      fillColor: const Color(0xFF211A15),
       border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
     );

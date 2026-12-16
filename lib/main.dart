@@ -1,12 +1,18 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:iptv_player/features/splash/splash_screen.dart';
+import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: ".env");
   MediaKit.ensureInitialized();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    await EpgXmlRepository.initializeBackgroundRefresh();
+  }
   runApp(const IPTVPlayerApp());
 }
 
@@ -21,27 +27,56 @@ class IPTVPlayerApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.deepOrange,
+          seedColor: const Color(0xFFFF6D1A),
           brightness: Brightness.dark,
+        ).copyWith(
+          primary: const Color(0xFFFF6D1A),
+          secondary: const Color(0xFFFF8A00),
+          surface: const Color(0xFF16110D),
+          onSurface: const Color(0xFFF5F1EA),
+          onSurfaceVariant: const Color(0xFFB9A995),
+          outline: const Color(0xFF2A211C),
+          primaryContainer: const Color(0xFF211A15),
+          onPrimaryContainer: const Color(0xFFF5F1EA),
         ),
-        scaffoldBackgroundColor: const Color(0xFF3F1D00),
+        scaffoldBackgroundColor: const Color(0xFF070503),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF552700),
+          backgroundColor: Color(0xFF16110D),
           elevation: 0,
           centerTitle: true,
-          iconTheme: IconThemeData(color: Colors.deepOrange),
+          foregroundColor: Color(0xFFF5F1EA),
+          iconTheme: IconThemeData(color: Color(0xFFFF8A00)),
           titleTextStyle: TextStyle(
-            color: Colors.white,
+            color: Color(0xFFF5F1EA),
             fontSize: 22,
             fontWeight: FontWeight.bold,
           ),
         ),
+        bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+          backgroundColor: Color(0xFF16110D),
+          selectedItemColor: Color(0xFFFF6D1A),
+          unselectedItemColor: Color(0xFF7C6E61),
+          type: BottomNavigationBarType.fixed,
+        ),
+        inputDecorationTheme: const InputDecorationTheme(
+          filled: true,
+          fillColor: Color(0xFF211A15),
+          hintStyle: TextStyle(color: Color(0xFF7C6E61)),
+          labelStyle: TextStyle(color: Color(0xFFB9A995)),
+          enabledBorder: OutlineInputBorder(
+            borderSide: BorderSide(color: Color(0xFF2A211C)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderSide: BorderSide(color: Color(0xFFFF8A00)),
+          ),
+        ),
+        dividerColor: const Color(0xFF2A211C),
         cardTheme: CardThemeData(
-          color: const Color(0xFF552700),
+          color: const Color(0xFF16110D),
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: Colors.white12, width: 1),
+            side: const BorderSide(color: Color(0xFF2A211C), width: 1),
           ),
         ),
       ),
@@ -49,4 +84,3 @@ class IPTVPlayerApp extends StatelessWidget {
     );
   }
 }
-

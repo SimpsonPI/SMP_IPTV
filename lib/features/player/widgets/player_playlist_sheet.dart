@@ -19,17 +19,11 @@ class PlayerPlaylistSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withOpacity(0.95),
-            Colors.deepOrange.withOpacity(0.85),
-            Colors.black.withOpacity(0.95),
-          ],
-          stops: const [0.0, 0.5, 1.0],
-        ),
+        color: const Color(0xFF16110D),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: const Border(
+          top: BorderSide(color: Color(0xFF2A211C)),
+        ),
       ),
       child: DraggableScrollableSheet(
         expand: false,
@@ -41,7 +35,7 @@ class PlayerPlaylistSheet extends StatelessWidget {
               child: Text(
                 'Canais da Categoria',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Color(0xFFF5F1EA),
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -60,12 +54,14 @@ class PlayerPlaylistSheet extends StatelessWidget {
                       ch['stream_icon'] ?? '',
                       width: 40,
                       errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.tv, color: Colors.grey),
+                          const Icon(Icons.tv, color: Color(0xFF7C6E61)),
                     ),
                     title: Text(
                       ch['name'] ?? '',
                       style: TextStyle(
-                        color: isCurrent ? Colors.deepOrange : Colors.white,
+                        color: isCurrent
+                            ? const Color(0xFFFF8A00)
+                            : const Color(0xFFF5F1EA),
                       ),
                     ),
                     onTap: () {

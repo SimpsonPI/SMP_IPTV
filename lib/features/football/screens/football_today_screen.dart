@@ -56,16 +56,17 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bg = const Color(0xFF3F1D00);
-    final panel = const Color(0xFF552700);
-    final orange = Colors.deepOrange;
+    final bg = const Color(0xFF070503);
+    final panel = const Color(0xFF16110D);
+    final orange = const Color(0xFFFF6D1A);
 
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
         backgroundColor: panel,
         iconTheme: IconThemeData(color: orange),
-        title: const Text('FUTEBOL HOJE', style: TextStyle(color: Colors.white)),
+        title: const Text('FUTEBOL HOJE',
+            style: TextStyle(color: Color(0xFFF5F1EA))),
         actions: [
           IconButton(
             icon: Icon(Icons.refresh, color: orange),
@@ -76,7 +77,9 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
       body: _loading
           ? Center(child: CircularProgressIndicator(color: orange))
           : _matchesByGroup.isEmpty
-              ? const Center(child: Text('Nenhum jogo de futebol hoje.', style: TextStyle(color: Colors.white70)))
+              ? const Center(
+                  child: Text('Nenhum jogo de futebol hoje.',
+                      style: TextStyle(color: Color(0xFFB9A995))))
               : RefreshIndicator(
                   onRefresh: _loadMatches,
                   color: orange,
@@ -131,7 +134,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
 
   Widget _buildMatchCard(FootballMatch m, Color orange) {
     final isMobile = MediaQuery.sizeOf(context).width < 700;
-    final cardColor = const Color(0xFF662E00);
+    final cardColor = const Color(0xFF211A15);
 
     final parts = m.title.split(RegExp(r'\s+[xX]\s+'));
     final homeName = m.homeTeam ?? (parts.length >= 2 ? parts[0].trim() : m.title);
@@ -144,7 +147,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         color: cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: m.isLive ? Colors.redAccent : Colors.white12,
+          color: m.isLive ? Colors.redAccent : const Color(0xFF2A211C),
           width: m.isLive ? 1.5 : 1,
         ),
       ),
@@ -162,11 +165,15 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.circle, color: Colors.white, size: 8),
+                      const Icon(Icons.circle,
+                          color: Color(0xFFF5F1EA), size: 8),
                       const SizedBox(width: 4),
                       Text(
                         m.score != null ? 'AO VIVO  ${m.score}' : 'AO VIVO',
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                            color: Color(0xFFF5F1EA),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold),
                       ),
                     ],
                   ),
@@ -193,7 +200,9 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
                 child: Text(
                   m.isLive && m.score != null ? m.score! : 'VS',
                   style: TextStyle(
-                    color: m.isLive ? Colors.white : Colors.white54,
+                    color: m.isLive
+                        ? const Color(0xFFF5F1EA)
+                        : const Color(0xFFB9A995),
                     fontSize: isMobile ? 16 : 20,
                     fontWeight: FontWeight.bold,
                   ),
@@ -208,12 +217,15 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: Colors.white10,
+                color: const Color(0xFF2A211C),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: const Text(
                 'Canal não encontrado na sua lista.',
-                style: TextStyle(color: Colors.white54, fontStyle: FontStyle.italic, fontSize: 12),
+                style: const TextStyle(
+                    color: Color(0xFFB9A995),
+                    fontStyle: FontStyle.italic,
+                    fontSize: 12),
               ),
             )
           else
@@ -227,18 +239,23 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
-                      color: Colors.deepOrange.withOpacity(0.15),
+                      color: orange.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Colors.deepOrange.withOpacity(0.5)),
+                      border: Border.all(
+                          color: const Color(0xFFFF8A00).withOpacity(0.5)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.play_arrow, color: Colors.deepOrange, size: 16),
+                        const Icon(Icons.play_arrow,
+                            color: Color(0xFFFF8A00), size: 16),
                         const SizedBox(width: 4),
                         Text(
                           ch['name'] ?? '',
-                          style: const TextStyle(color: Colors.deepOrange, fontWeight: FontWeight.bold, fontSize: 12),
+                          style: const TextStyle(
+                              color: Color(0xFFFF8A00),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12),
                         ),
                       ],
                     ),
@@ -259,7 +276,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         name,
         textAlign: alignEnd ? TextAlign.right : TextAlign.left,
         style: TextStyle(
-          color: Colors.white,
+          color: const Color(0xFFF5F1EA),
           fontWeight: FontWeight.bold,
           fontSize: isMobile ? 13 : 15,
         ),
@@ -283,7 +300,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         decoration: BoxDecoration(
           color: Colors.black26,
           shape: BoxShape.circle,
-          border: Border.all(color: Colors.white12),
+          border: Border.all(color: const Color(0xFF2A211C)),
         ),
         child: Icon(Icons.sports_soccer, color: orange.withOpacity(0.7), size: size * 0.55),
       );

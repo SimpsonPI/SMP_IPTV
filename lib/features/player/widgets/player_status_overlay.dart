@@ -32,16 +32,18 @@ class PlayerStatusOverlay extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.black54,
+          color: const Color(0xEE211A15),
           borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFF2A211C)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: Colors.white, size: 40),
+            Icon(icon, color: const Color(0xFFF5F1EA), size: 40),
             Text(
               '$percent%',
-              style: const TextStyle(color: Colors.white, fontSize: 20),
+              style: const TextStyle(
+                  color: Color(0xFFF5F1EA), fontSize: 20),
             ),
           ],
         ),

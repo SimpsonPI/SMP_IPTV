@@ -62,8 +62,8 @@ class PlayerControls extends StatelessWidget {
                   Expanded(
                     child: SliderTheme(
                       data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: Colors.deepOrange,
-                        thumbColor: Colors.deepOrange,
+                        activeTrackColor: const Color(0xFFFF6D1A),
+                        thumbColor: const Color(0xFFFF8A00),
                       ),
                       child: Slider(
                         value: currentPosition.clamp(0.0, maxMs),
@@ -93,7 +93,7 @@ class PlayerControls extends StatelessWidget {
                       isPlaying
                           ? Icons.pause_circle_filled
                           : Icons.play_circle_filled,
-                      color: Colors.deepOrange,
+                      color: const Color(0xFFFF6D1A),
                       size: 60,
                     ),
                     onPressed: onPlayPause,
@@ -114,7 +114,7 @@ class PlayerControls extends StatelessWidget {
                       isPlaying
                           ? Icons.pause_circle_filled
                           : Icons.play_circle_filled,
-                      color: Colors.deepOrange,
+                      color: const Color(0xFFFF6D1A),
                       size: 60,
                     ),
                     onPressed: onPlayPause,

@@ -1,4 +1,6 @@
-﻿import 'package:iptv_player/features/player/widgets/player_controls.dart';
+﻿import 'dart:async';
+
+import 'package:iptv_player/features/player/widgets/player_controls.dart';
 import 'package:iptv_player/features/player/widgets/player_playlist_sheet.dart';
 import 'package:iptv_player/features/player/widgets/player_volume_dialog.dart';
 import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
@@ -44,10 +46,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late String _currentStreamId;
   String? _currentDirectUrl;
   int _currentIndex = 0;
+  int _openToken = 0;
+  Timer? _firstFrameTimer;
+  int _reconnectAttempt = 0;
+  Timer? _reconnectTimer;
+  static const int _maxReconnectAttempts = 3;
+  List<String> _candidateUrls = [];
+  int _currentCandidateIndex = 0;
+  static const bool _preferHlsFirst = true;
 
   bool _controlsVisible = true;
+  bool _isBuffering = false;
+  bool _hasError = false;
   double _currentPosition = 0.0;
   Duration _duration = Duration.zero;
+  Offset? _doubleTapPosition;
+  IconData? _seekFeedbackIcon;
+  String? _seekFeedbackText;
+  bool _showSeekFeedback = false;
+  Timer? _feedbackTimer;
 
   double _brightness = 0.5;
   double _volume = 1.0;
@@ -62,17 +79,198 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _currentDirectUrl = widget.directUrl;
     _initBrightness();
 
-    // LÃƒâ€œGICA SIMPLES QUE FUNCIONAVA
-    final url = _currentDirectUrl ??
-        '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts';
-    player.open(Media(url));
-
+    player.stream.buffering.listen((buffering) {
+      if (!mounted) return;
+      setState(() => _isBuffering = buffering);
+      if (!buffering) {
+        _firstFrameTimer?.cancel();
+        _reconnectAttempt = 0;
+        _reconnectTimer?.cancel();
+      }
+    });
+    player.stream.error.listen((_) {
+      if (!mounted) return;
+      if (widget.isLive && _reconnectAttempt < _maxReconnectAttempts) {
+        _firstFrameTimer?.cancel();
+        _agendarReconexao();
+        return;
+      }
+      if (widget.isLive &&
+          _currentCandidateIndex < _candidateUrls.length - 1) {
+        _firstFrameTimer?.cancel();
+        unawaited(_abrirCandidato(_currentCandidateIndex + 1));
+      } else {
+        setState(() {
+          _isBuffering = false;
+          _hasError = true;
+        });
+      }
+    });
     player.stream.position.listen((pos) {
-      if (mounted)
+      if (mounted) {
         setState(() => _currentPosition = pos.inMilliseconds.toDouble());
+      }
     });
     player.stream.duration.listen((dur) {
-      if (mounted) setState(() => _duration = dur);
+      if (mounted) {
+        setState(() => _duration = dur);
+      }
+    });
+    unawaited(_iniciarPlayer());
+  }
+
+  Future<void> _iniciarPlayer() async {
+    _firstFrameTimer?.cancel();
+    _openToken++;
+    _candidateUrls = _buildCandidates();
+    _currentCandidateIndex = 0;
+    setState(() {
+      _isBuffering = true;
+      _hasError = false;
+    });
+    await _applyLiveTuning();
+    if (!mounted) return;
+    await _abrirCandidato(0);
+  }
+
+  List<String> _buildCandidates() {
+    final directUrl = _currentDirectUrl;
+    if (directUrl != null && directUrl.isNotEmpty) return [directUrl];
+
+    final base =
+        '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId';
+    return _preferHlsFirst
+        ? ['$base.m3u8', '$base.ts']
+        : ['$base.ts', '$base.m3u8'];
+  }
+
+  Future<void> _abrirCandidato(int index) async {
+    if (!mounted) return;
+    final token = _openToken;
+    _firstFrameTimer?.cancel();
+    if (index >= _candidateUrls.length) {
+      setState(() {
+        _isBuffering = false;
+        _hasError = true;
+      });
+      return;
+    }
+
+    _currentCandidateIndex = index;
+    setState(() {
+      _isBuffering = true;
+      _hasError = false;
+    });
+
+    try {
+      await player.open(
+        Media(_candidateUrls[index], httpHeaders: _liveHeaders()),
+      );
+    } on Exception catch (_) {
+      debugPrint('Failed to open stream candidate $index; trying fallback.');
+      if (token == _openToken && mounted) {
+        await _abrirCandidato(index + 1);
+      }
+      return;
+    }
+
+    if (token != _openToken || !mounted) return;
+    _firstFrameTimer = Timer(
+      Duration(seconds: index == 0 ? 4 : 6),
+      () {
+        if (_isBuffering && !_hasError && token == _openToken) {
+          unawaited(_abrirCandidato(index + 1));
+        }
+      },
+    );
+  }
+
+  Map<String, String> _liveHeaders() {
+    return {
+      'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Referer': widget.server,
+      'Accept': '*/*',
+    };
+  }
+
+  Future<void> _applyLiveTuning() async {
+    if (!widget.isLive) return;
+    final dynamic native = player.platform;
+    if (native == null) return;
+
+    try {
+      await native.setProperty('cache', 'yes');
+      await native.setProperty('cache-secs', '3');
+      await native.setProperty('cache-pause', 'no');
+      await native.setProperty('cache-on-disk', 'no');
+      await native.setProperty('demuxer-readahead-secs', '1');
+      await native.setProperty('demuxer-max-bytes', '33554432');
+      await native.setProperty('demuxer-max-back-bytes', '0');
+      await native.setProperty('network-timeout', '12');
+      await native.setProperty(
+        'stream-lavf-o',
+        'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5,multiple_requests=1',
+      );
+      await native.setProperty('hls-live-edge', '1');
+    } on Exception catch (error, stackTrace) {
+      debugPrint('Failed to apply live playback tuning: $error\n$stackTrace');
+    }
+  }
+
+  void _agendarReconexao() {
+    if (!widget.isLive) return;
+    if (_reconnectAttempt >= _maxReconnectAttempts) return;
+    _reconnectTimer?.cancel();
+    final delay = Duration(seconds: 1 << _reconnectAttempt);
+    _reconnectTimer = Timer(delay, () {
+      if (!mounted) return;
+      _reconnectAttempt++;
+      unawaited(_iniciarPlayer());
+    });
+  }
+
+  void _resetReconnectState() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectAttempt = 0;
+  }
+
+  void _handleDoubleTap() {
+    final pos = _doubleTapPosition;
+    if (pos == null || !mounted) return;
+    final width = MediaQuery.sizeOf(context).width;
+    final isLeft = pos.dx < width / 3;
+    final isRight = pos.dx > width * 2 / 3;
+    if (!isLeft && !isRight) {
+      player.playOrPause();
+      _showFeedback(
+        icon: player.state.playing ? Icons.pause : Icons.play_arrow,
+        text: null,
+      );
+      return;
+    }
+    if (widget.isLive) return;
+    final delta = isLeft ? -10000 : 10000;
+    final maxMs = _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 0;
+    final newPos =
+        (_currentPosition + delta).clamp(0.0, maxMs.toDouble()).toInt();
+    player.seek(Duration(milliseconds: newPos));
+    _showFeedback(
+      icon: isLeft ? Icons.replay_10 : Icons.forward_10,
+      text: isLeft ? '-10s' : '+10s',
+    );
+  }
+
+  void _showFeedback({required IconData icon, String? text}) {
+    setState(() {
+      _seekFeedbackIcon = icon;
+      _seekFeedbackText = text;
+      _showSeekFeedback = true;
+    });
+    _feedbackTimer?.cancel();
+    _feedbackTimer = Timer(const Duration(milliseconds: 600), () {
+      if (mounted) setState(() => _showSeekFeedback = false);
     });
   }
 
@@ -89,6 +287,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final next = widget.playlist![_currentIndex];
       _currentStreamId = next['stream_id'].toString();
       _currentDirectUrl = null;
+      _resetReconnectState();
       player.open(Media(
           '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
     }
@@ -101,6 +300,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final prev = widget.playlist![_currentIndex];
       _currentStreamId = prev['stream_id'].toString();
       _currentDirectUrl = null;
+      _resetReconnectState();
       player.open(Media(
           '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
     }
@@ -108,6 +308,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    _openToken++;
+    _firstFrameTimer?.cancel();
+    _reconnectTimer?.cancel();
+    _feedbackTimer?.cancel();
     player.dispose();
     super.dispose();
   }
@@ -157,6 +361,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             _currentStreamId = ch['stream_id'].toString();
             _currentDirectUrl = null;
           });
+          _resetReconnectState();
           player.open(Media(
               '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
         },
@@ -191,6 +396,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       backgroundColor: Colors.black,
       body: GestureDetector(
         onTap: () => setState(() => _controlsVisible = !_controlsVisible),
+        onDoubleTapDown: (details) =>
+            _doubleTapPosition = details.localPosition,
+        onDoubleTap: _handleDoubleTap,
         onVerticalDragUpdate: _onVerticalDragUpdate,
         onVerticalDragEnd: _onVerticalDragEnd,
         child: Stack(
@@ -228,10 +436,41 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 },
               ),
             ],
+            if (_showSeekFeedback)
+              Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _seekFeedbackIcon ?? Icons.play_arrow,
+                        color: Colors.white,
+                        size: 40,
+                      ),
+                      if (_seekFeedbackText != null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          _seekFeedbackText!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
-
 }

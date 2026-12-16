@@ -27,7 +27,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF3F1D00),
+      backgroundColor: const Color(0xFF070503),
       body: IndexedStack(
         index: _currentIndex,
         children: [
@@ -58,7 +58,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: Colors.deepOrange,
+        backgroundColor: const Color(0xFFFF6D1A),
         onPressed: () {
           Navigator.push(context,
               MaterialPageRoute(builder: (_) => const AiAssistantScreen()));
@@ -67,16 +67,16 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
-          color: Color(0xFF552700),
-          border: Border(top: BorderSide(color: Colors.black, width: 1)),
+          color: Color(0xFF16110D),
+          border: Border(top: BorderSide(color: Color(0xFF2A211C), width: 1)),
         ),
         child: BottomNavigationBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           type: BottomNavigationBarType.fixed,
           currentIndex: _currentIndex,
-          selectedItemColor: Colors.deepOrange,
-          unselectedItemColor: Colors.grey,
+          selectedItemColor: Color(0xFFFF6D1A),
+          unselectedItemColor: Color(0xFF7C6E61),
           selectedFontSize: 10, // FONTE MENOR PARA CABER NO CELULAR
           unselectedFontSize: 10,
           iconSize: 22, // ÍCONES LEVEMENTE MENORES

@@ -4,7 +4,7 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.1.2 <4.0.0'
 
 dependencies:
   flutter:
@@ -12,6 +12,8 @@ dependencies:
   cupertino_icons: ^1.0.2
   provider: ^6.1.1
   shared_preferences: ^2.2.2
+  path_provider: ^2.1.5
+  workmanager: ^0.6.0
   media_kit: ^1.1.10
   media_kit_video: ^1.2.4
   media_kit_libs_video: ^1.0.4
@@ -27,6 +29,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^2.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
@@ -35,3 +38,12 @@ flutter:
     - assets/audio/abertura.mp3
     - assets/images/logo_s.png
     - assets/images/logo_smp.png
+
+flutter_launcher_icons:
+  image_path: "assets/images/logo_s.png"
+  android: true
+  ios: false
+  windows:
+    generate: true
+    image_path: "assets/images/logo_s.png"
+    icon_size: 256

@@ -27,9 +27,14 @@ class PlayerTopBar extends StatelessWidget {
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
               child: Container(
-                color: Colors.black45,
+                decoration: BoxDecoration(
+                  color: const Color(0xDD16110D),
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: const Color(0xFF2A211C)),
+                ),
                 child: IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  icon: const Icon(Icons.arrow_back,
+                      color: Color(0xFFF5F1EA)),
                   onPressed: onBack,
                 ),
               ),
@@ -40,7 +45,7 @@ class PlayerTopBar extends StatelessWidget {
             child: Text(
               title,
               style: const TextStyle(
-                color: Colors.white,
+                color: Color(0xFFF5F1EA),
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),

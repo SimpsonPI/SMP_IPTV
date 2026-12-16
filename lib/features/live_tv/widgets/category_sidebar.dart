@@ -18,10 +18,11 @@ class CategorySidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 220,
-      color: const Color(0xFF552700),
+      color: const Color(0xFF16110D),
       child: loading
           ? const Center(
-              child: CircularProgressIndicator(color: Colors.deepOrange))
+              child: CircularProgressIndicator(
+                  color: Color(0xFFFF6D1A)))
           : ListView.builder(
               itemCount: categories.length,
               itemBuilder: (ctx, i) {
@@ -31,12 +32,15 @@ class CategorySidebar extends StatelessWidget {
                   title: Text(
                     cat['category_name'] ?? '',
                     style: TextStyle(
-                      color: isSel ? Colors.deepOrange : Colors.grey[400],
+                      color: isSel
+                          ? const Color(0xFFFF8A00)
+                          : const Color(0xFFB9A995),
                       fontSize: 13,
                     ),
                   ),
                   selected: isSel,
-                  selectedTileColor: Colors.deepOrange.withValues(alpha: 0.15),
+                  selectedTileColor:
+                      const Color(0xFFFF8A00).withValues(alpha: 0.12),
                   onTap: () => onSelect(cat['category_id'].toString()),
                 );
               },

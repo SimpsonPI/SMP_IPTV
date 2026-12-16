@@ -163,23 +163,37 @@ Regras obrigatórias:
           margin: const EdgeInsets.only(bottom: 6),
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: const Color(0xFF662E00),
+            color: const Color(0xFF211A15),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.deepOrange.withOpacity(0.4)),
+            border: Border.all(
+                color: const Color(0xFFFF8A00).withOpacity(0.4)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(matchPart, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+              Text(matchPart,
+                  style: const TextStyle(
+                      color: Color(0xFFF5F1EA),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14)),
               const SizedBox(height: 4),
               Row(
                 children: [
-                  Icon(Icons.tv, size: 14, color: isMissing ? Colors.grey : Colors.deepOrange),
+                  Icon(Icons.tv,
+                      size: 14,
+                      color: isMissing
+                          ? const Color(0xFF7C6E61)
+                          : const Color(0xFFFF8A00)),
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
                       isMissing ? 'Canal não informado' : channelPart,
-                      style: TextStyle(color: isMissing ? Colors.grey : Colors.deepOrange, fontSize: 12, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                          color: isMissing
+                              ? const Color(0xFF7C6E61)
+                              : const Color(0xFFFF8A00),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600),
                     ),
                   ),
                 ],
@@ -190,22 +204,26 @@ Regras obrigatórias:
       } else {
         children.add(Padding(
           padding: const EdgeInsets.only(bottom: 4),
-          child: Text(line, style: const TextStyle(color: Colors.white, fontSize: 14)),
+          child: Text(line,
+              style: const TextStyle(
+                  color: Color(0xFFF5F1EA), fontSize: 14)),
         ));
       }
     }
 
     if (children.isEmpty) {
-      return Text(text, style: const TextStyle(color: Colors.white, fontSize: 15));
+      return Text(text,
+          style:
+              const TextStyle(color: Color(0xFFF5F1EA), fontSize: 15));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
   }
 
   @override
   Widget build(BuildContext context) {
-    final bg = const Color(0xFF3F1D00);
-    final panel = const Color(0xFF552700);
-    final orange = Colors.deepOrange;
+    final bg = const Color(0xFF070503);
+    final panel = const Color(0xFF16110D);
+    final orange = const Color(0xFFFF6D1A);
 
     return Scaffold(
       backgroundColor: bg,
@@ -214,9 +232,10 @@ Regras obrigatórias:
         iconTheme: IconThemeData(color: orange),
         title: const Row(
           children: [
-            Icon(Icons.auto_awesome, color: Colors.deepOrange),
+            Icon(Icons.auto_awesome, color: Color(0xFFFF8A00)),
             SizedBox(width: 8),
-            Text('Assistente SMP', style: TextStyle(color: Colors.white)),
+            Text('Assistente SMP',
+                style: TextStyle(color: Color(0xFFF5F1EA))),
           ],
         ),
       ),
@@ -247,7 +266,9 @@ Regras obrigatórias:
                       ),
                       child: isAi
                           ? _buildAiContent(msg['text']!)
-                          : Text(msg['text']!, style: const TextStyle(color: Colors.white, fontSize: 15)),
+                          : Text(msg['text']!,
+                              style: const TextStyle(
+                                  color: Color(0xFFF5F1EA), fontSize: 15)),
                     ),
                   ),
                 );
@@ -262,7 +283,8 @@ Regras obrigatórias:
                 children: [
                   SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: orange, strokeWidth: 2)),
                   const SizedBox(width: 8),
-                  Text('Buscando jogos...', style: TextStyle(color: Colors.grey[300])),
+                  const Text('Buscando jogos...',
+                      style: TextStyle(color: Color(0xFFB9A995))),
                 ],
               ),
             ),
@@ -274,13 +296,13 @@ Regras obrigatórias:
                 Expanded(
                   child: TextField(
                     controller: _controller,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: Color(0xFFF5F1EA)),
                     onSubmitted: (_) => _sendMessage(),
                     decoration: InputDecoration(
                       hintText: 'Ex: Onde passa o jogo do Flamengo?',
-                      hintStyle: const TextStyle(color: Colors.grey),
+                      hintStyle: const TextStyle(color: Color(0xFF7C6E61)),
                       filled: true,
-                      fillColor: const Color(0xFF662E00),
+                      fillColor: const Color(0xFF211A15),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                     ),
@@ -290,7 +312,8 @@ Regras obrigatórias:
                 CircleAvatar(
                   backgroundColor: orange,
                   child: IconButton(
-                    icon: const Icon(Icons.send, color: Colors.white, size: 20),
+                    icon: const Icon(Icons.send,
+                        color: Color(0xFFF5F1EA), size: 20),
                     onPressed: _isLoading ? null : _sendMessage,
                   ),
                 ),
