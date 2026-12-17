@@ -20,6 +20,18 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
   final FootballRepository _repo = FootballRepository();
   Map<String, List<FootballMatch>> _matchesByGroup = {};
   bool _loading = true;
+  String? _selectedGroup;
+  bool _sidebarCollapsed = false;
+
+  List<MapEntry<String, List<FootballMatch>>> get _visibleGroups {
+    final entries = _matchesByGroup.entries.toList();
+    if (_selectedGroup == null) return entries;
+    return entries.where((entry) => entry.key == _selectedGroup).toList();
+  }
+
+  void _selectGroup(String? group) {
+    setState(() => _selectedGroup = group);
+  }
 
   @override
   void initState() {
@@ -54,11 +66,298 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
     );
   }
 
+  void _openGroupDrawer() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF552700),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.sports_soccer,
+                color: Colors.deepOrange,
+              ),
+              title: Text(
+                'Todos os campeonatos',
+                style: TextStyle(
+                  color: _selectedGroup == null
+                      ? Colors.deepOrange
+                      : Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _selectGroup(null);
+              },
+            ),
+            const Divider(color: Colors.white12),
+            ..._matchesByGroup.keys.map(
+              (group) => ListTile(
+                leading: const Icon(
+                  Icons.emoji_events,
+                  color: Colors.deepOrange,
+                  size: 20,
+                ),
+                title: Text(
+                  group,
+                  style: TextStyle(
+                    color: _selectedGroup == group
+                        ? Colors.deepOrange
+                        : Colors.white,
+                  ),
+                ),
+                trailing: Text(
+                  '${_matchesByGroup[group]!.length}',
+                  style: const TextStyle(
+                    color: Colors.white54,
+                    fontSize: 12,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _selectGroup(group);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupSidebar() {
+    Widget buildGroupTile({
+      required String title,
+      required IconData icon,
+      required bool selected,
+      required VoidCallback onTap,
+      String? count,
+    }) {
+      final tile = ListTile(
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: _sidebarCollapsed ? 16 : 12,
+        ),
+        minLeadingWidth: 0,
+        horizontalTitleGap: _sidebarCollapsed ? 0 : 12,
+        selected: selected,
+        leading: Icon(icon, color: Colors.deepOrange, size: 20),
+        title: _sidebarCollapsed
+            ? null
+            : Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? Colors.deepOrange : Colors.white,
+                  fontSize: 13,
+                ),
+              ),
+        trailing: _sidebarCollapsed || count == null
+            ? null
+            : Text(
+                count,
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+        onTap: onTap,
+      );
+
+      return _sidebarCollapsed ? Tooltip(message: title, child: tile) : tile;
+    }
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      width: _sidebarCollapsed ? 56 : 220,
+      color: const Color(0xFF552700),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconButton(
+                icon: Icon(
+                  _sidebarCollapsed
+                      ? Icons.chevron_right
+                      : Icons.chevron_left,
+                  color: Colors.deepOrange,
+                ),
+                onPressed: () {
+                  setState(() => _sidebarCollapsed = !_sidebarCollapsed);
+                },
+              ),
+              if (!_sidebarCollapsed)
+                const Expanded(
+                  child: Text(
+                    'Campeonatos',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                buildGroupTile(
+                  title: 'Todos',
+                  icon: Icons.sports_soccer,
+                  selected: _selectedGroup == null,
+                  onTap: () => _selectGroup(null),
+                ),
+                const Divider(color: Colors.white12),
+                ..._matchesByGroup.keys.map(
+                  (group) => buildGroupTile(
+                    title: group,
+                    icon: Icons.emoji_events,
+                    selected: _selectedGroup == group,
+                    count: '${_matchesByGroup[group]!.length}',
+                    onTap: () => _selectGroup(group),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bg = const Color(0xFF070503);
-    final panel = const Color(0xFF16110D);
+    final bg = const Color(0xFF3F1D00);
+    final panel = const Color(0xFF552700);
     final orange = const Color(0xFFFF6D1A);
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
+    final visibleGroups = _visibleGroups;
+
+    late final Widget content;
+    if (_loading) {
+      content = Center(child: CircularProgressIndicator(color: orange));
+    } else if (_matchesByGroup.isEmpty && _selectedGroup == null) {
+      content = const Center(
+        child: Text(
+          'Nenhum jogo de futebol hoje.',
+          style: TextStyle(color: Color(0xFFB9A995)),
+        ),
+      );
+    } else {
+      final filterBannerCount = _selectedGroup == null ? 0 : 1;
+      final emptyStateCount = visibleGroups.isEmpty ? 1 : 0;
+      content = RefreshIndicator(
+        onRefresh: _loadMatches,
+        color: orange,
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
+          itemCount:
+              filterBannerCount + visibleGroups.length + emptyStateCount,
+          itemBuilder: (ctx, index) {
+            if (_selectedGroup != null && index == 0) {
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.deepOrange.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.filter_alt,
+                      size: 16,
+                      color: Colors.deepOrange,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Filtrando: $_selectedGroup',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _selectGroup(null),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.deepOrange,
+                      ),
+                      child: const Text('Limpar'),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            final groupIndex = index - filterBannerCount;
+            if (groupIndex >= visibleGroups.length) {
+              return SizedBox(
+                height: MediaQuery.sizeOf(context).height * 0.6,
+                child: const Center(
+                  child: Text(
+                    'Nenhum jogo neste campeonato.',
+                    style: TextStyle(color: Color(0xFFB9A995)),
+                  ),
+                ),
+              );
+            }
+
+            final entry = visibleGroups[groupIndex];
+            final groupName = entry.key;
+            final matches = entry.value;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                  child: Row(
+                    children: [
+                      Container(width: 4, height: 18, color: orange),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          groupName.toUpperCase(),
+                          style: TextStyle(
+                            color: orange,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: orange.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${matches.length}',
+                          style: TextStyle(
+                            color: orange,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ...matches.map((match) => _buildMatchCard(match, orange)),
+              ],
+            );
+          },
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: bg,
@@ -68,67 +367,26 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         title: const Text('FUTEBOL HOJE',
             style: TextStyle(color: Color(0xFFF5F1EA))),
         actions: [
+          if (isMobile)
+            IconButton(
+              icon: const Icon(Icons.menu, color: Colors.deepOrange),
+              tooltip: 'Campeonatos',
+              onPressed: _openGroupDrawer,
+            ),
           IconButton(
             icon: Icon(Icons.refresh, color: orange),
             onPressed: _loading ? null : _loadMatches,
           ),
         ],
       ),
-      body: _loading
-          ? Center(child: CircularProgressIndicator(color: orange))
-          : _matchesByGroup.isEmpty
-              ? const Center(
-                  child: Text('Nenhum jogo de futebol hoje.',
-                      style: TextStyle(color: Color(0xFFB9A995))))
-              : RefreshIndicator(
-                  onRefresh: _loadMatches,
-                  color: orange,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
-                    itemCount: _matchesByGroup.keys.length,
-                    itemBuilder: (ctx, i) {
-                      final groupName = _matchesByGroup.keys.elementAt(i);
-                      final matches = _matchesByGroup[groupName]!;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-                            child: Row(
-                              children: [
-                                Container(width: 4, height: 18, color: orange),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    groupName.toUpperCase(),
-                                    style: TextStyle(
-                                      color: orange,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: orange.withOpacity(0.15),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    '${matches.length}',
-                                    style: TextStyle(color: orange, fontSize: 11, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          ...matches.map((m) => _buildMatchCard(m, orange)),
-                        ],
-                      );
-                    },
-                  ),
-                ),
+      body: isMobile
+          ? content
+          : Row(
+              children: [
+                _buildGroupSidebar(),
+                Expanded(child: content),
+              ],
+            ),
     );
   }
 
@@ -213,7 +471,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
           ),
           const SizedBox(height: 12),
           // Canais
-          if (m.channels.isEmpty)
+          if (m.channels.isEmpty && m.broadcasterNames.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
@@ -232,36 +490,53 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: m.channels.map((ch) {
-                return InkWell(
-                  onTap: () => _assistir(ch['stream_id'].toString(), m.title),
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: orange.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                          color: const Color(0xFFFF8A00).withOpacity(0.5)),
+              children: [
+                ...m.channels.map((ch) {
+                  return InkWell(
+                    onTap: () =>
+                        _assistir(ch['stream_id'].toString(), m.title),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: orange.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                            color: const Color(0xFFFF8A00).withOpacity(0.5)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.play_arrow,
+                              color: Color(0xFFFF8A00), size: 16),
+                          const SizedBox(width: 4),
+                          Text(
+                            ch['name'] ?? '',
+                            style: const TextStyle(
+                                color: Color(0xFFFF8A00),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12),
+                          ),
+                        ],
+                      ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.play_arrow,
-                            color: Color(0xFFFF8A00), size: 16),
-                        const SizedBox(width: 4),
-                        Text(
-                          ch['name'] ?? '',
-                          style: const TextStyle(
-                              color: Color(0xFFFF8A00),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12),
-                        ),
-                      ],
+                  );
+                }),
+                ...m.broadcasterNames.map(
+                  (name) => Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    child: Text(
+                      'Transmissão: $name',
+                      style: const TextStyle(
+                        color: Color(0xFFB9A995),
+                        fontSize: 12,
+                      ),
                     ),
                   ),
-                );
-              }).toList(),
+                ),
+              ],
             ),
         ],
       ),

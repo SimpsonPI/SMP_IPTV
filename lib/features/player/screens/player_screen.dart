@@ -1,5 +1,6 @@
 ﻿import 'dart:async';
 
+import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/player/widgets/player_controls.dart';
 import 'package:iptv_player/features/player/widgets/player_playlist_sheet.dart';
 import 'package:iptv_player/features/player/widgets/player_volume_dialog.dart';
@@ -42,10 +43,12 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player player = Player();
   late final VideoController controller = VideoController(player);
+  final EpgXmlRepository _epgRepo = EpgXmlRepository();
 
   late String _currentStreamId;
   String? _currentDirectUrl;
   int _currentIndex = 0;
+  List<EpgProgramItem> _liveEpgPrograms = [];
   int _openToken = 0;
   Timer? _firstFrameTimer;
   int _reconnectAttempt = 0;
@@ -117,6 +120,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     });
     unawaited(_iniciarPlayer());
+    unawaited(_loadLiveEpg());
   }
 
   Future<void> _iniciarPlayer() async {
@@ -236,6 +240,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _reconnectAttempt = 0;
   }
 
+  String? _currentEpgChannelId() {
+    if (widget.playlist != null && _currentIndex < widget.playlist!.length) {
+      final ch = widget.playlist![_currentIndex];
+      final id = ch['epg_channel_id']?.toString();
+      if (id != null && id.isNotEmpty) return id;
+    }
+    return null;
+  }
+
+  String _currentChannelName() {
+    if (widget.playlist != null && _currentIndex < widget.playlist!.length) {
+      return widget.playlist![_currentIndex]['name']?.toString() ??
+          widget.channelName;
+    }
+    return widget.channelName;
+  }
+
+  Future<void> _loadLiveEpg() async {
+    if (!widget.isLive) return;
+    await _epgRepo.loadEpg(forceRefresh: false);
+    final programs = _epgRepo.getProgramsForChannel(
+      epgChannelId: _currentEpgChannelId(),
+      channelName: _currentChannelName(),
+    );
+    if (!mounted) return;
+    setState(() => _liveEpgPrograms = programs);
+  }
+
+  Future<Map<String, EpgProgramItem?>> _buildEpgMapForPlaylist() async {
+    if (widget.playlist == null || widget.playlist!.isEmpty) return {};
+    await _epgRepo.loadEpg(forceRefresh: false);
+    final map = <String, EpgProgramItem?>{};
+    for (final ch in widget.playlist!) {
+      final id = ch['stream_id']?.toString() ?? '';
+      final epgId = ch['epg_channel_id']?.toString();
+      final name = ch['name']?.toString();
+      map[id] = _epgRepo.getCurrentProgram(
+        epgChannelId: epgId,
+        channelName: name,
+      );
+    }
+    return map;
+  }
+
   void _handleDoubleTap() {
     final pos = _doubleTapPosition;
     if (pos == null || !mounted) return;
@@ -283,26 +331,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _proximoCanal() {
     if (widget.playlist == null || widget.playlist!.isEmpty) return;
     if (_currentIndex < widget.playlist!.length - 1) {
-      setState(() => _currentIndex++);
+      setState(() {
+        _currentIndex++;
+        _liveEpgPrograms = [];
+      });
       final next = widget.playlist![_currentIndex];
       _currentStreamId = next['stream_id'].toString();
       _currentDirectUrl = null;
       _resetReconnectState();
       player.open(Media(
           '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
+      unawaited(_loadLiveEpg());
     }
   }
 
   void _canalAnterior() {
     if (widget.playlist == null || widget.playlist!.isEmpty) return;
     if (_currentIndex > 0) {
-      setState(() => _currentIndex--);
+      setState(() {
+        _currentIndex--;
+        _liveEpgPrograms = [];
+      });
       final prev = widget.playlist![_currentIndex];
       _currentStreamId = prev['stream_id'].toString();
       _currentDirectUrl = null;
       _resetReconnectState();
       player.open(Media(
           '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
+      unawaited(_loadLiveEpg());
     }
   }
 
@@ -343,11 +399,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     if (details.primaryVelocity! < -500 &&
         widget.isLive &&
-        widget.playlist != null) _showPlaylistBottomSheet();
+        widget.playlist != null) {
+      unawaited(_showPlaylistBottomSheet());
+    }
   }
 
-  void _showPlaylistBottomSheet() {
+  Future<void> _showPlaylistBottomSheet() async {
     if (widget.playlist == null || widget.playlist!.isEmpty) return;
+    final epgMap = widget.isLive
+        ? await _buildEpgMapForPlaylist()
+        : <String, EpgProgramItem?>{};
+    if (!mounted) return;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -355,15 +417,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
       builder: (ctx) => PlayerPlaylistSheet(
         playlist: widget.playlist!,
         currentIndex: _currentIndex,
+        epgByStreamId: epgMap,
         onChannelSelected: (index, ch) {
           setState(() {
             _currentIndex = index;
+            _liveEpgPrograms = [];
             _currentStreamId = ch['stream_id'].toString();
             _currentDirectUrl = null;
           });
           _resetReconnectState();
           player.open(Media(
               '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
+          unawaited(_loadLiveEpg());
         },
       ),
     );
@@ -423,6 +488,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               PlayerControls(
                 isLive: widget.isLive,
+                livePrograms: widget.isLive ? _liveEpgPrograms : const [],
                 isPlaying: player.state.playing,
                 currentPosition: _currentPosition,
                 duration: _duration,

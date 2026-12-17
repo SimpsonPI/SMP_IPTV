@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
 /// Gaveta deslizante (swipe-up) que lista os canais da categoria atual.
 /// A decisão de "o que fazer quando o usuário escolhe um canal" é do pai,
@@ -6,14 +7,20 @@ import 'package:flutter/material.dart';
 class PlayerPlaylistSheet extends StatelessWidget {
   final List<dynamic> playlist;
   final int currentIndex;
-  final void Function(int index, Map<String, dynamic> channel) onChannelSelected;
+  final void Function(int index, Map<String, dynamic> channel)
+      onChannelSelected;
+  final Map<String, EpgProgramItem?> epgByStreamId;
 
   const PlayerPlaylistSheet({
     super.key,
     required this.playlist,
     required this.currentIndex,
     required this.onChannelSelected,
+    this.epgByStreamId = const {},
   });
+
+  String _endHHmm(DateTime dt) =>
+      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +54,8 @@ class PlayerPlaylistSheet extends StatelessWidget {
                 itemCount: playlist.length,
                 itemBuilder: (context, index) {
                   final ch = playlist[index] as Map<String, dynamic>;
+                  final streamId = ch['stream_id']?.toString() ?? '';
+                  final program = epgByStreamId[streamId];
                   final isCurrent = index == currentIndex;
 
                   return ListTile(
@@ -63,6 +72,52 @@ class PlayerPlaylistSheet extends StatelessWidget {
                             ? const Color(0xFFFF8A00)
                             : const Color(0xFFF5F1EA),
                       ),
+                    ),
+                    isThreeLine: program != null,
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (program != null) ...[
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.live_tv,
+                                size: 12,
+                                color: Colors.deepOrange,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  program.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${program.startFormatted} – ${_endHHmm(program.stop)}',
+                            style: TextStyle(
+                              color: Colors.deepOrange.withValues(alpha: 0.85),
+                              fontSize: 10,
+                            ),
+                          ),
+                        ] else
+                          const Text(
+                            'Sem programação',
+                            style: TextStyle(
+                              color: Colors.white38,
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                      ],
                     ),
                     onTap: () {
                       Navigator.pop(context);

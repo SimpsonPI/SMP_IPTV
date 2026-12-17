@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
+
+import 'player_live_epg_bar.dart';
 
 class PlayerControls extends StatelessWidget {
   final bool isLive;
+  final List<EpgProgramItem> livePrograms;
   final bool isPlaying;
   final double currentPosition;
   final Duration duration;
@@ -15,6 +19,7 @@ class PlayerControls extends StatelessWidget {
   const PlayerControls({
     super.key,
     required this.isLive,
+    this.livePrograms = const [],
     required this.isPlaying,
     required this.currentPosition,
     required this.duration,
@@ -79,6 +84,13 @@ class PlayerControls extends StatelessWidget {
                   ),
                 ],
               ),
+            if (isLive && livePrograms.isNotEmpty) ...[
+              PlayerLiveEpgBar(
+                programs: livePrograms,
+                accentColor: Colors.deepOrange,
+              ),
+              const SizedBox(height: 8),
+            ],
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [

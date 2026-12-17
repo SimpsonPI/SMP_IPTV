@@ -9,6 +9,7 @@
   final String? awayTeam;
   final String? homeLogo;
   final String? awayLogo;
+  final List<String> broadcasterNames;
 
   FootballMatch({
     required this.title,
@@ -21,5 +22,6 @@
     this.awayTeam,
     this.homeLogo,
     this.awayLogo,
+    this.broadcasterNames = const [],
   });
 }
