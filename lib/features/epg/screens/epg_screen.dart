@@ -6,6 +6,8 @@ import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
+import 'package:iptv_player/core/widgets/overscan_padding.dart';
+import 'package:iptv_player/core/widgets/tv_focusable.dart';
 
 class EpgScreen extends StatefulWidget {
   final String server;
@@ -404,35 +406,38 @@ class _EpgScreenState extends State<EpgScreen> {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: TvFocusable(
           onTap: () => _onProgramSelected(channel, channelIndex, program),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  program.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFF5F1EA),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+          child: InkWell(
+            onTap: () => _onProgramSelected(channel, channelIndex, program),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    program.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFF5F1EA),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${_formatHour(start)} - ${_formatHour(stop)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: const TextStyle(
-                    color: Color(0xFFB9A995),
-                    fontSize: 10,
+                  const SizedBox(height: 3),
+                  Text(
+                    '${_formatHour(start)} - ${_formatHour(stop)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    style: const TextStyle(
+                      color: Color(0xFFB9A995),
+                      fontSize: 10,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -545,140 +550,146 @@ class _EpgScreenState extends State<EpgScreen> {
         title: const Text('GUIA DE PROGRAMAÇÃO',
             style: TextStyle(color: Color(0xFFF5F1EA))),
       ),
-      body: Column(
-        children: [
-          SizedBox(
-            height: 52,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              itemCount: categories.length,
-              itemBuilder: (ctx, i) {
-                final cat = categories[i];
-                final categoryId = cat['category_id'].toString();
-                final isSelected = selectedCategoryId == categoryId;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(
-                      cat['category_name'] ?? '',
-                      style: TextStyle(
-                        color: isSelected
-                            ? const Color(0xFFF5F1EA)
-                            : const Color(0xFFB9A995),
-                        fontSize: 12,
+      body: OverscanPadding(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 52,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                itemCount: categories.length,
+                itemBuilder: (ctx, i) {
+                  final cat = categories[i];
+                  final categoryId = cat['category_id'].toString();
+                  final isSelected = selectedCategoryId == categoryId;
+                  Future<void> selectCategory() => _loadChannels(categoryId);
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: TvFocusable(
+                      onTap: selectCategory,
+                      child: ChoiceChip(
+                        label: Text(
+                          cat['category_name'] ?? '',
+                          style: TextStyle(
+                            color: isSelected
+                                ? const Color(0xFFF5F1EA)
+                                : const Color(0xFFB9A995),
+                            fontSize: 12,
+                          ),
+                        ),
+                        selected: isSelected,
+                        selectedColor: orange,
+                        backgroundColor: panel,
+                        showCheckmark: false,
+                        onSelected: (_) => selectCategory(),
                       ),
                     ),
-                    selected: isSelected,
-                    selectedColor: orange,
-                    backgroundColor: panel,
-                    showCheckmark: false,
-                    onSelected: (_) => _loadChannels(categoryId),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-          Expanded(
-            child: loading
-                ? Center(child: CircularProgressIndicator(color: orange))
-                : Row(
-                    children: [
-                      SizedBox(
-                        width: channelColumnWidth,
-                        child: Column(
-                          children: [
-                            _buildChannelHeader(channelColumnWidth),
-                            Expanded(
-                              child: ListView.builder(
-                                controller: _channelScrollController,
-                                itemCount: channels.length,
-                                itemExtent: _channelRowHeight,
-                                itemBuilder: (ctx, i) => _buildChannelCell(
-                                    channels[i], channelColumnWidth),
+            Expanded(
+              child: loading
+                  ? Center(child: CircularProgressIndicator(color: orange))
+                  : Row(
+                      children: [
+                        SizedBox(
+                          width: channelColumnWidth,
+                          child: Column(
+                            children: [
+                              _buildChannelHeader(channelColumnWidth),
+                              Expanded(
+                                child: ListView.builder(
+                                  controller: _channelScrollController,
+                                  itemCount: channels.length,
+                                  itemExtent: _channelRowHeight,
+                                  itemBuilder: (ctx, i) => _buildChannelCell(
+                                      channels[i], channelColumnWidth),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          controller: _timelineScrollController,
-                          scrollDirection: Axis.horizontal,
-                          child: SizedBox(
-                            width: _timelineWidth,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                Column(
-                                  children: [
-                                    _buildTimelineHeader(),
-                                    Expanded(
-                                      child: Stack(
-                                        children: [
-                                          ListView.builder(
-                                            controller:
-                                                _programScrollController,
-                                            itemCount: channels.length,
-                                            itemExtent: _channelRowHeight,
-                                            itemBuilder: (ctx, i) =>
-                                                _buildProgramRow(
-                                                    channels[i], i),
-                                          ),
-                                          if (currentTimeOffset != null)
-                                            Positioned(
-                                              left: currentTimeOffset,
-                                              top: 0,
-                                              bottom: 0,
-                                              child: IgnorePointer(
-                                                child: Container(
-                                                  width: 2,
-                                                  color:
-                                                      const Color(0xFFFF3B30),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            controller: _timelineScrollController,
+                            scrollDirection: Axis.horizontal,
+                            child: SizedBox(
+                              width: _timelineWidth,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Column(
+                                    children: [
+                                      _buildTimelineHeader(),
+                                      Expanded(
+                                        child: Stack(
+                                          children: [
+                                            ListView.builder(
+                                              controller:
+                                                  _programScrollController,
+                                              itemCount: channels.length,
+                                              itemExtent: _channelRowHeight,
+                                              itemBuilder: (ctx, i) =>
+                                                  _buildProgramRow(
+                                                      channels[i], i),
+                                            ),
+                                            if (currentTimeOffset != null)
+                                              Positioned(
+                                                left: currentTimeOffset,
+                                                top: 0,
+                                                bottom: 0,
+                                                child: IgnorePointer(
+                                                  child: Container(
+                                                    width: 2,
+                                                    color:
+                                                        const Color(0xFFFF3B30),
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (currentTimeOffset != null)
-                                  Positioned(
-                                    left: (currentTimeOffset - 24)
-                                        .clamp(0.0, _timelineWidth - 48)
-                                        .toDouble(),
-                                    top: 2,
-                                    child: IgnorePointer(
-                                      child: Container(
-                                        width: 48,
-                                        height: 18,
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFFF3B30),
-                                          borderRadius:
-                                              BorderRadius.circular(4),
+                                          ],
                                         ),
-                                        child: const Text(
-                                          'AGORA',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.bold,
+                                      ),
+                                    ],
+                                  ),
+                                  if (currentTimeOffset != null)
+                                    Positioned(
+                                      left: (currentTimeOffset - 24)
+                                          .clamp(0.0, _timelineWidth - 48)
+                                          .toDouble(),
+                                      top: 2,
+                                      child: IgnorePointer(
+                                        child: Container(
+                                          width: 48,
+                                          height: 18,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFF3B30),
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                          ),
+                                          child: const Text(
+                                            'AGORA',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-          ),
-        ],
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

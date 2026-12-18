@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iptv_player/core/widgets/tv_focusable.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
 /// Gaveta deslizante (swipe-up) que lista os canais da categoria atual.
@@ -58,71 +59,78 @@ class PlayerPlaylistSheet extends StatelessWidget {
                   final program = epgByStreamId[streamId];
                   final isCurrent = index == currentIndex;
 
-                  return ListTile(
-                    leading: Image.network(
-                      ch['stream_icon'] ?? '',
-                      width: 40,
-                      errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.tv, color: Color(0xFF7C6E61)),
-                    ),
-                    title: Text(
-                      ch['name'] ?? '',
-                      style: TextStyle(
-                        color: isCurrent
-                            ? const Color(0xFFFF8A00)
-                            : const Color(0xFFF5F1EA),
-                      ),
-                    ),
-                    isThreeLine: program != null,
-                    subtitle: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (program != null) ...[
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.live_tv,
-                                size: 12,
-                                color: Colors.deepOrange,
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  program.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${program.startFormatted} – ${_endHHmm(program.stop)}',
-                            style: TextStyle(
-                              color: Colors.deepOrange.withValues(alpha: 0.85),
-                              fontSize: 10,
-                            ),
-                          ),
-                        ] else
-                          const Text(
-                            'Sem programação',
-                            style: TextStyle(
-                              color: Colors.white38,
-                              fontSize: 11,
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                      ],
-                    ),
+                  return TvFocusable(
                     onTap: () {
                       Navigator.pop(context);
                       onChannelSelected(index, ch);
                     },
+                    child: ListTile(
+                      leading: Image.network(
+                        ch['stream_icon'] ?? '',
+                        width: 40,
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.tv, color: Color(0xFF7C6E61)),
+                      ),
+                      title: Text(
+                        ch['name'] ?? '',
+                        style: TextStyle(
+                          color: isCurrent
+                              ? const Color(0xFFFF8A00)
+                              : const Color(0xFFF5F1EA),
+                        ),
+                      ),
+                      isThreeLine: program != null,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (program != null) ...[
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.live_tv,
+                                  size: 12,
+                                  color: Colors.deepOrange,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    program.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${program.startFormatted} – ${_endHHmm(program.stop)}',
+                              style: TextStyle(
+                                color:
+                                    Colors.deepOrange.withValues(alpha: 0.85),
+                                fontSize: 10,
+                              ),
+                            ),
+                          ] else
+                            const Text(
+                              'Sem programação',
+                              style: TextStyle(
+                                color: Colors.white38,
+                                fontSize: 11,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                        ],
+                      ),
+                      onTap: () {
+                        Navigator.pop(context);
+                        onChannelSelected(index, ch);
+                      },
+                    ),
                   );
                 },
               ),

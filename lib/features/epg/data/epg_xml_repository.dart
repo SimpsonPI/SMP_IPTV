@@ -29,6 +29,11 @@ class EpgXmlRepository {
   static final StreamController<void> _updates =
       StreamController<void>.broadcast();
 
+  static void clearCache() {
+    _cacheEpg = null;
+    _channelMap = {};
+  }
+
   Stream<void> get updates => _updates.stream;
 
   static Future<void> initializeBackgroundRefresh() async {

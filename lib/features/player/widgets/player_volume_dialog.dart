@@ -47,17 +47,19 @@ class _PlayerVolumeDialogState extends State<PlayerVolumeDialog> {
               data: SliderTheme.of(context).copyWith(
                 activeTrackColor: const Color(0xFFFF6D1A),
                 thumbColor: const Color(0xFFFF8A00),
-                overlayColor:
-                    const Color(0xFFFF8A00).withValues(alpha: 0.2),
+                overlayColor: const Color(0xFFFF8A00).withValues(alpha: 0.2),
               ),
-              child: Slider(
-                value: _volume,
-                min: 0.0,
-                max: 1.0,
-                onChanged: (val) {
-                  setState(() => _volume = val);
-                  widget.onChanged(val);
-                },
+              child: Focus(
+                autofocus: true,
+                child: Slider(
+                  value: _volume,
+                  min: 0.0,
+                  max: 1.0,
+                  onChanged: (val) {
+                    setState(() => _volume = val);
+                    widget.onChanged(val);
+                  },
+                ),
               ),
             ),
             Text(

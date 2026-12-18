@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iptv_player/core/widgets/tv_focusable.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
 import 'player_live_epg_bar.dart';
@@ -14,6 +15,7 @@ class PlayerControls extends StatelessWidget {
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final VoidCallback onVolumeTap;
+  final VoidCallback? onBrightnessTap;
   final ValueChanged<double> onSeek;
 
   const PlayerControls({
@@ -27,6 +29,7 @@ class PlayerControls extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onVolumeTap,
+    this.onBrightnessTap,
     required this.onSeek,
   });
 
@@ -95,52 +98,85 @@ class PlayerControls extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 if (isLive) ...[
-                  IconButton(
-                    icon: const Icon(Icons.skip_previous,
-                        color: Colors.white, size: 36),
-                    onPressed: onPrevious,
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      isPlaying
-                          ? Icons.pause_circle_filled
-                          : Icons.play_circle_filled,
-                      color: const Color(0xFFFF6D1A),
-                      size: 60,
+                  TvFocusable(
+                    onTap: onPrevious,
+                    child: IconButton(
+                      icon: const Icon(Icons.skip_previous,
+                          color: Colors.white, size: 36),
+                      onPressed: onPrevious,
                     ),
-                    onPressed: onPlayPause,
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.skip_next,
-                        color: Colors.white, size: 36),
-                    onPressed: onNext,
+                  TvFocusable(
+                    onTap: onPlayPause,
+                    autofocus: true,
+                    child: IconButton(
+                      icon: Icon(
+                        isPlaying
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_filled,
+                        color: const Color(0xFFFF6D1A),
+                        size: 60,
+                      ),
+                      onPressed: onPlayPause,
+                    ),
+                  ),
+                  TvFocusable(
+                    onTap: onNext,
+                    child: IconButton(
+                      icon: const Icon(Icons.skip_next,
+                          color: Colors.white, size: 36),
+                      onPressed: onNext,
+                    ),
                   ),
                 ] else ...[
-                  IconButton(
-                    icon: const Icon(Icons.replay_10, color: Colors.white),
-                    onPressed: () =>
+                  TvFocusable(
+                    onTap: () =>
                         onSeek((currentPosition - 10000).clamp(0.0, maxMs)),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      isPlaying
-                          ? Icons.pause_circle_filled
-                          : Icons.play_circle_filled,
-                      color: const Color(0xFFFF6D1A),
-                      size: 60,
+                    child: IconButton(
+                      icon: const Icon(Icons.replay_10, color: Colors.white),
+                      onPressed: () =>
+                          onSeek((currentPosition - 10000).clamp(0.0, maxMs)),
                     ),
-                    onPressed: onPlayPause,
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.forward_10, color: Colors.white),
-                    onPressed: () =>
+                  TvFocusable(
+                    onTap: onPlayPause,
+                    autofocus: true,
+                    child: IconButton(
+                      icon: Icon(
+                        isPlaying
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_filled,
+                        color: const Color(0xFFFF6D1A),
+                        size: 60,
+                      ),
+                      onPressed: onPlayPause,
+                    ),
+                  ),
+                  TvFocusable(
+                    onTap: () =>
                         onSeek((currentPosition + 10000).clamp(0.0, maxMs)),
+                    child: IconButton(
+                      icon: const Icon(Icons.forward_10, color: Colors.white),
+                      onPressed: () =>
+                          onSeek((currentPosition + 10000).clamp(0.0, maxMs)),
+                    ),
                   ),
                 ],
-                IconButton(
-                  icon: const Icon(Icons.volume_up, color: Colors.white),
-                  onPressed: onVolumeTap,
+                TvFocusable(
+                  onTap: onVolumeTap,
+                  child: IconButton(
+                    icon: const Icon(Icons.volume_up, color: Colors.white),
+                    onPressed: onVolumeTap,
+                  ),
                 ),
+                if (onBrightnessTap != null)
+                  TvFocusable(
+                    onTap: onBrightnessTap!,
+                    child: IconButton(
+                      icon: const Icon(Icons.brightness_6, color: Colors.white),
+                      onPressed: onBrightnessTap,
+                    ),
+                  ),
               ],
             ),
           ],

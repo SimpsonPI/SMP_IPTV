@@ -10,12 +10,20 @@ import 'package:iptv_player/core/storage/parental_control_service.dart';
 import 'package:iptv_player/core/storage/favorites_service.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
+import 'package:iptv_player/features/epg/data/epg_short_service.dart';
 import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
+import 'package:iptv_player/core/widgets/overscan_padding.dart';
+import 'package:iptv_player/core/utils/tv_detector.dart';
 
 class LiveTvScreen extends StatefulWidget {
   final String server;
   final String username;
   final String password;
+
+  static void clearCache() {
+    // Live TV data is kept in widget state; there is no static cache.
+  }
+
   const LiveTvScreen(
       {super.key,
       required this.server,
@@ -65,7 +73,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   }
 
   Future<void> _loadCategories() async {
-    await _epgRepository.loadEpg(forceRefresh: false);
+    if (!TvDetector.isTv) {
+      await _epgRepository.loadEpg(forceRefresh: false);
+    }
     if (!mounted) return;
 
     final res = await http.get(Uri.parse(
@@ -130,17 +140,34 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       }
 
       final now = DateTime.now().toLocal();
-      final channelsWithEpg = listToShow
-          .map((channel) => _attachCurrentProgram(
-                Map<String, dynamic>.from(channel),
+      final channelsWithEpg = TvDetector.isTv
+          ? await Future.wait(listToShow.map((channel) async {
+              final channelData = Map<String, dynamic>.from(channel);
+              final programs = await fetchShortEpg(
+                server: widget.server,
+                username: widget.username,
+                password: widget.password,
+                streamId: channelData['stream_id']?.toString() ?? '',
+              );
+              return _attachCurrentProgram(
+                channelData,
                 now,
-              ))
-          .toList();
+                programsForChannel: programs,
+              );
+            }))
+          : listToShow
+              .map((channel) => _attachCurrentProgram(
+                    Map<String, dynamic>.from(channel),
+                    now,
+                  ))
+              .toList();
 
+      if (!mounted || selectedCategoryId != catId) return;
       channelsWithEpg.sort((a, b) => a['name']
           .toString()
           .toLowerCase()
           .compareTo(b['name'].toString().toLowerCase()));
+      if (!mounted) return;
       setState(() {
         channels = channelsWithEpg;
         filteredChannels = channelsWithEpg;
@@ -151,12 +178,14 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   Map<String, dynamic> _attachCurrentProgram(
     Map<String, dynamic> channel,
-    DateTime now,
-  ) {
-    final programs = _epgRepository.getProgramsForChannel(
-      epgChannelId: channel['epg_channel_id']?.toString(),
-      channelName: channel['name']?.toString(),
-    );
+    DateTime now, {
+    List<EpgProgramItem>? programsForChannel,
+  }) {
+    final programs = programsForChannel ??
+        _epgRepository.getProgramsForChannel(
+          epgChannelId: channel['epg_channel_id']?.toString(),
+          channelName: channel['name']?.toString(),
+        );
 
     String epgTitle = '';
     String epgStart = '';
@@ -233,7 +262,10 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
               child: const Text('Cancelar',
                   style: TextStyle(color: Color(0xFFB9A995)))),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: orangeColor),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.deepOrange,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () async {
               if (await _parental.checkPin(controller.text)) {
                 Navigator.pop(ctx, true);
@@ -244,7 +276,11 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                     backgroundColor: Colors.red));
               }
             },
-            child: const Text('Entrar'),
+            child: const Text(
+              'Entrar',
+              style:
+                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -318,7 +354,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
           loading: loadingCategories,
           onSelect: _selectCategory,
         ),
-        body: _buildChannelList(),
+        body: OverscanPadding(child: _buildChannelList()),
       );
     }
 
@@ -330,16 +366,18 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         title: const Text('TV AO VIVO',
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
-      body: Row(
-        children: [
-          CategorySidebar(
-            categories: categories,
-            selectedCategoryId: selectedCategoryId,
-            loading: loadingCategories,
-            onSelect: _selectCategory,
-          ),
-          Expanded(child: _buildChannelList()),
-        ],
+      body: OverscanPadding(
+        child: Row(
+          children: [
+            CategorySidebar(
+              categories: categories,
+              selectedCategoryId: selectedCategoryId,
+              loading: loadingCategories,
+              onSelect: _selectCategory,
+            ),
+            Expanded(child: _buildChannelList()),
+          ],
+        ),
       ),
     );
   }

@@ -24,6 +24,9 @@ dependencies:
   flutter_dotenv: ^5.1.0
   screen_brightness: ^2.1.6
   audioplayers: ^6.0.0
+  device_info_plus: ^12.4.0
+  dpad: ^3.3.0
+  audio_service: ^0.18.19
 
 dev_dependencies:
   flutter_test:

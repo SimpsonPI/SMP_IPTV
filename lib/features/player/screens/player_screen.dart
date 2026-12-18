@@ -1,13 +1,19 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
+import 'package:iptv_player/features/epg/data/epg_short_service.dart';
 import 'package:iptv_player/features/player/widgets/player_controls.dart';
 import 'package:iptv_player/features/player/widgets/player_playlist_sheet.dart';
 import 'package:iptv_player/features/player/widgets/player_volume_dialog.dart';
 import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
 import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
 import 'package:iptv_player/features/player/widgets/player_background.dart';
+import 'package:iptv_player/core/utils/tv_detector.dart';
+import 'package:iptv_player/core/media/media_session_bridge.dart';
+import 'package:iptv_player/core/media/media_session_handler.dart';
+import 'package:iptv_player/main.dart' show audioHandler;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness/screen_brightness.dart';
@@ -56,7 +62,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   static const int _maxReconnectAttempts = 3;
   List<String> _candidateUrls = [];
   int _currentCandidateIndex = 0;
-  static const bool _preferHlsFirst = true;
+  static const bool _preferHlsFirst = false;
 
   bool _controlsVisible = true;
   bool _isBuffering = false;
@@ -68,6 +74,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String? _seekFeedbackText;
   bool _showSeekFeedback = false;
   Timer? _feedbackTimer;
+  Timer? _autohideTimer;
 
   double _brightness = 0.5;
   double _volume = 1.0;
@@ -81,6 +88,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _currentStreamId = widget.streamId;
     _currentDirectUrl = widget.directUrl;
     _initBrightness();
+    HardwareKeyboard.instance.addHandler(_handleKey);
+    _resetAutohideTimer();
 
     player.stream.buffering.listen((buffering) {
       if (!mounted) return;
@@ -98,8 +107,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _agendarReconexao();
         return;
       }
-      if (widget.isLive &&
-          _currentCandidateIndex < _candidateUrls.length - 1) {
+      if (widget.isLive && _currentCandidateIndex < _candidateUrls.length - 1) {
         _firstFrameTimer?.cancel();
         unawaited(_abrirCandidato(_currentCandidateIndex + 1));
       } else {
@@ -117,10 +125,53 @@ class _PlayerScreenState extends State<PlayerScreen> {
     player.stream.duration.listen((dur) {
       if (mounted) {
         setState(() => _duration = dur);
+        _syncMediaSession();
       }
     });
+    player.stream.playing.listen((playing) {
+      if (mounted) {
+        _syncMediaSession(playing: playing);
+      }
+    });
+
+    MediaSessionBridge.onPlay = () => player.play();
+    MediaSessionBridge.onPause = () => player.pause();
+    MediaSessionBridge.onNext = _proximoCanal;
+    MediaSessionBridge.onPrevious = _canalAnterior;
+    MediaSessionBridge.onSeek = (position) => player.seek(position);
+    MediaSessionBridge.onStop = () {
+      if (mounted) Navigator.of(context).maybePop();
+    };
+    _syncMediaSession();
+
     unawaited(_iniciarPlayer());
     unawaited(_loadLiveEpg());
+  }
+
+  void _syncMediaSession({bool? playing}) {
+    final handler = audioHandler;
+    if (handler is! MediaSessionHandler) return;
+
+    handler.updateNowPlaying(
+      id: _currentStreamId,
+      title: _currentTitleForMediaSession(),
+      isLive: widget.isLive,
+      playing: playing ?? player.state.playing,
+      position: widget.isLive
+          ? null
+          : Duration(milliseconds: _currentPosition.toInt()),
+      duration: widget.isLive ? null : _duration,
+    );
+  }
+
+  String _currentTitleForMediaSession() {
+    final playlist = widget.playlist;
+    if (playlist != null &&
+        _currentIndex >= 0 &&
+        _currentIndex < playlist.length) {
+      return playlist[_currentIndex]['name']?.toString() ?? widget.channelName;
+    }
+    return widget.channelName;
   }
 
   Future<void> _iniciarPlayer() async {
@@ -179,8 +230,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     if (token != _openToken || !mounted) return;
+    _syncMediaSession(playing: player.state.playing);
     _firstFrameTimer = Timer(
-      Duration(seconds: index == 0 ? 4 : 6),
+      Duration(
+          seconds: index == 0
+              ? 2
+              : index == 1
+                  ? 4
+                  : 6),
       () {
         if (_isBuffering && !_hasError && token == _openToken) {
           unawaited(_abrirCandidato(index + 1));
@@ -205,13 +262,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     try {
       await native.setProperty('cache', 'yes');
-      await native.setProperty('cache-secs', '3');
+      await native.setProperty('cache-secs', '1');
       await native.setProperty('cache-pause', 'no');
       await native.setProperty('cache-on-disk', 'no');
       await native.setProperty('demuxer-readahead-secs', '1');
-      await native.setProperty('demuxer-max-bytes', '33554432');
+      await native.setProperty('demuxer-max-bytes', '8388608');
       await native.setProperty('demuxer-max-back-bytes', '0');
-      await native.setProperty('network-timeout', '12');
+      await native.setProperty('network-timeout', '6');
+      await native.setProperty(
+        'demuxer-lavf-o',
+        'analyzeduration=500000,probesize=500000',
+      );
+      await native.setProperty('video-sync', 'audio');
+      if (TvDetector.isTv) {
+        await native.setProperty('cache-secs', '1');
+        await native.setProperty('demuxer-max-bytes', '4194304');
+        await native.setProperty('demuxer-readahead-secs', '0');
+      }
       await native.setProperty(
         'stream-lavf-o',
         'reconnect=1,reconnect_streamed=1,reconnect_delay_max=5,multiple_requests=1',
@@ -259,19 +326,51 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _loadLiveEpg() async {
     if (!widget.isLive) return;
-    await _epgRepo.loadEpg(forceRefresh: false);
-    final programs = _epgRepo.getProgramsForChannel(
-      epgChannelId: _currentEpgChannelId(),
-      channelName: _currentChannelName(),
-    );
-    if (!mounted) return;
+    final streamId = _currentStreamId;
+    late final List<EpgProgramItem> programs;
+    if (TvDetector.isTv) {
+      programs = await fetchShortEpg(
+        server: widget.server,
+        username: widget.username,
+        password: widget.password,
+        streamId: streamId,
+      );
+    } else {
+      await _epgRepo.loadEpg(forceRefresh: false);
+      programs = _epgRepo.getProgramsForChannel(
+        epgChannelId: _currentEpgChannelId(),
+        channelName: _currentChannelName(),
+      );
+    }
+    if (!mounted || streamId != _currentStreamId) return;
     setState(() => _liveEpgPrograms = programs);
   }
 
   Future<Map<String, EpgProgramItem?>> _buildEpgMapForPlaylist() async {
     if (widget.playlist == null || widget.playlist!.isEmpty) return {};
-    await _epgRepo.loadEpg(forceRefresh: false);
     final map = <String, EpgProgramItem?>{};
+    if (TvDetector.isTv) {
+      final entries = await Future.wait(widget.playlist!.map((channel) async {
+        final id = channel['stream_id']?.toString() ?? '';
+        final programs = await fetchShortEpg(
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+          streamId: id,
+        );
+        EpgProgramItem? currentProgram;
+        for (final program in programs) {
+          if (program.isCurrent) {
+            currentProgram = program;
+            break;
+          }
+        }
+        return MapEntry(id, currentProgram);
+      }));
+      return Map.fromEntries(entries);
+    }
+
+    await _epgRepo.loadEpg(forceRefresh: false);
     for (final ch in widget.playlist!) {
       final id = ch['stream_id']?.toString() ?? '';
       final epgId = ch['epg_channel_id']?.toString();
@@ -282,6 +381,49 @@ class _PlayerScreenState extends State<PlayerScreen> {
       );
     }
     return map;
+  }
+
+  bool _handleKey(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.mediaPlayPause) {
+      unawaited(player.playOrPause());
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaPlay) {
+      unawaited(player.play());
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaPause) {
+      unawaited(player.pause());
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaTrackNext) {
+      _proximoCanal();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaTrackPrevious) {
+      _canalAnterior();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.mediaStop) {
+      unawaited(player.stop());
+      return true;
+    }
+
+    if (!_controlsVisible) {
+      setState(() => _controlsVisible = true);
+    }
+    _resetAutohideTimer();
+    return false;
+  }
+
+  void _resetAutohideTimer() {
+    _autohideTimer?.cancel();
+    if (!TvDetector.isTv) return;
+    _autohideTimer = Timer(const Duration(seconds: 30), () {
+      if (mounted) setState(() => _controlsVisible = false);
+    });
   }
 
   void _handleDoubleTap() {
@@ -341,6 +483,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _resetReconnectState();
       player.open(Media(
           '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
+      _syncMediaSession();
       unawaited(_loadLiveEpg());
     }
   }
@@ -358,6 +501,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _resetReconnectState();
       player.open(Media(
           '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
+      _syncMediaSession();
       unawaited(_loadLiveEpg());
     }
   }
@@ -365,9 +509,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _openToken++;
+    HardwareKeyboard.instance.removeHandler(_handleKey);
     _firstFrameTimer?.cancel();
     _reconnectTimer?.cancel();
     _feedbackTimer?.cancel();
+    _autohideTimer?.cancel();
+    MediaSessionBridge.clear();
+    unawaited(
+      audioHandler.stop().catchError((Object error, StackTrace stackTrace) {
+        debugPrint('Failed to stop media session: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }),
+    );
     player.dispose();
     super.dispose();
   }
@@ -428,6 +581,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _resetReconnectState();
           player.open(Media(
               '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
+          _syncMediaSession();
           unawaited(_loadLiveEpg());
         },
       ),
@@ -447,6 +601,71 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  void _showBrightnessSlider() {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) => Container(
+            width: 250,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+            decoration: BoxDecoration(
+              color: const Color(0xFF211A15),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF2A211C), width: 1),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.brightness_6, color: Colors.white, size: 32),
+                const SizedBox(height: 10),
+                SliderTheme(
+                  data: SliderTheme.of(ctx).copyWith(
+                    activeTrackColor: const Color(0xFFFF6D1A),
+                    thumbColor: const Color(0xFFFF8A00),
+                    overlayColor:
+                        const Color(0xFFFF8A00).withValues(alpha: 0.2),
+                  ),
+                  child: Slider(
+                    value: _brightness.clamp(0.0, 1.0),
+                    min: 0.0,
+                    max: 1.0,
+                    onChanged: (value) async {
+                      setState(() => _brightness = value);
+                      setDialogState(() => _brightness = value);
+                      try {
+                        await ScreenBrightness()
+                            .setApplicationScreenBrightness(value);
+                      } catch (error) {
+                        if (!ctx.mounted) return;
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                                'Não foi possível ajustar o brilho: $error'),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+                Text(
+                  '${(_brightness * 100).toInt()}%',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String titulo = widget.channelName;
@@ -457,84 +676,105 @@ class _PlayerScreenState extends State<PlayerScreen> {
       titulo = widget.playlist![_currentIndex]['name'] ?? widget.channelName;
     }
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: GestureDetector(
-        onTap: () => setState(() => _controlsVisible = !_controlsVisible),
-        onDoubleTapDown: (details) =>
-            _doubleTapPosition = details.localPosition,
-        onDoubleTap: _handleDoubleTap,
-        onVerticalDragUpdate: _onVerticalDragUpdate,
-        onVerticalDragEnd: _onVerticalDragEnd,
-        child: Stack(
-          children: [
-            const PlayerBackground(),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        Navigator.of(context).pop();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          onTap: () {
+            if (TvDetector.isTv) {
+              if (!_controlsVisible) {
+                setState(() => _controlsVisible = true);
+              }
+              _resetAutohideTimer();
+              return;
+            }
+            setState(() => _controlsVisible = !_controlsVisible);
+          },
+          onDoubleTapDown: (details) =>
+              _doubleTapPosition = details.localPosition,
+          onDoubleTap: _handleDoubleTap,
+          onVerticalDragUpdate: _onVerticalDragUpdate,
+          onVerticalDragEnd: _onVerticalDragEnd,
+          child: Stack(
+            children: [
+              const PlayerBackground(),
 
-            Center(child: Video(controller: controller)),
+              Center(child: Video(controller: controller)),
 
-            // 3. INDICADOR DE VOLUME / BRILHO
-            PlayerStatusOverlay(
-              showVolume: _showVolumeIndicator,
-              showBrightness: _showBrightnessIndicator,
-              volume: _volume,
-              brightness: _brightness,
-            ),
-
-            // 4. CONTROLES
-            if (_controlsVisible) ...[
-              PlayerTopBar(
-                title: titulo,
-                onBack: () => Navigator.pop(context),
+              // 3. INDICADOR DE VOLUME / BRILHO
+              PlayerStatusOverlay(
+                showVolume: _showVolumeIndicator,
+                showBrightness: _showBrightnessIndicator,
+                volume: _volume,
+                brightness: _brightness,
               ),
-              PlayerControls(
-                isLive: widget.isLive,
-                livePrograms: widget.isLive ? _liveEpgPrograms : const [],
-                isPlaying: player.state.playing,
-                currentPosition: _currentPosition,
-                duration: _duration,
-                onPlayPause: () => player.playOrPause(),
-                onPrevious: _canalAnterior,
-                onNext: _proximoCanal,
-                onVolumeTap: _showVolumeSlider,
-                onSeek: (val) {
-                  setState(() => _currentPosition = val);
-                  player.seek(Duration(milliseconds: val.toInt()));
-                },
-              ),
-            ],
-            if (_showSeekFeedback)
-              Center(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.black54,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _seekFeedbackIcon ?? Icons.play_arrow,
-                        color: Colors.white,
-                        size: 40,
-                      ),
-                      if (_seekFeedbackText != null) ...[
-                        const SizedBox(width: 8),
-                        Text(
-                          _seekFeedbackText!,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
+
+              // 4. CONTROLES
+              if (_controlsVisible) ...[
+                PlayerTopBar(
+                  title: titulo,
+                  onBack: () => Navigator.pop(context),
+                  onChannelsTap: TvDetector.isTv && widget.isLive
+                      ? _showPlaylistBottomSheet
+                      : null,
+                ),
+                PlayerControls(
+                  isLive: widget.isLive,
+                  livePrograms: widget.isLive ? _liveEpgPrograms : const [],
+                  isPlaying: player.state.playing,
+                  currentPosition: _currentPosition,
+                  duration: _duration,
+                  onPlayPause: () => player.playOrPause(),
+                  onPrevious: _canalAnterior,
+                  onNext: _proximoCanal,
+                  onVolumeTap: _showVolumeSlider,
+                  onBrightnessTap:
+                      TvDetector.isTv ? _showBrightnessSlider : null,
+                  onSeek: (val) {
+                    setState(() => _currentPosition = val);
+                    player.seek(Duration(milliseconds: val.toInt()));
+                  },
+                ),
+              ],
+              if (_showSeekFeedback)
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _seekFeedbackIcon ?? Icons.play_arrow,
+                          color: Colors.white,
+                          size: 40,
                         ),
+                        if (_seekFeedbackText != null) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            _seekFeedbackText!,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

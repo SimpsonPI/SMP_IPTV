@@ -6,11 +6,19 @@ import 'dart:ui';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/storage/parental_control_service.dart';
 import 'package:iptv_player/core/storage/favorites_service.dart'; // IMPORT DOS FAVORITOS
+import 'package:iptv_player/core/widgets/overscan_padding.dart';
+import 'package:iptv_player/core/widgets/tv_focusable.dart';
 
 class SeriesScreen extends StatefulWidget {
   final String server;
   final String username;
   final String password;
+
+  static void clearCache() {
+    _SeriesScreenState._cacheCategories = [];
+    _SeriesScreenState._cacheSeries = {};
+  }
+
   const SeriesScreen(
       {super.key,
       required this.server,
@@ -198,8 +206,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: panel,
         title:
-            const Text('Área Restrita',
-                style: TextStyle(color: primaryText)),
+            const Text('Área Restrita', style: TextStyle(color: primaryText)),
         content: TextField(
             controller: controller,
             keyboardType: TextInputType.number,
@@ -212,11 +219,13 @@ class _SeriesScreenState extends State<SeriesScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child:
-                  const Text('Cancelar',
-                      style: TextStyle(color: secondaryText))),
+              child: const Text('Cancelar',
+                  style: TextStyle(color: secondaryText))),
           ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: orange),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepOrange,
+                foregroundColor: Colors.white,
+              ),
               onPressed: () async {
                 if (await _parental.checkPin(controller.text))
                   Navigator.pop(ctx, true);
@@ -227,7 +236,11 @@ class _SeriesScreenState extends State<SeriesScreen> {
                       backgroundColor: Colors.red));
                 }
               },
-              child: const Text('Entrar')),
+              child: const Text(
+                'Entrar',
+                style:
+                    TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              )),
         ],
       ),
     );
@@ -238,8 +251,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
     showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (_) => const Center(
-            child: CircularProgressIndicator(color: orange)));
+        builder: (_) =>
+            const Center(child: CircularProgressIndicator(color: orange)));
     final res = await http.get(
         Uri.parse(
             '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_series_info&series_id=${s['series_id']}'),
@@ -267,6 +280,13 @@ class _SeriesScreenState extends State<SeriesScreen> {
 
     final isFav = favoriteIds.contains(s['series_id'].toString());
     final isMobile = MediaQuery.sizeOf(context).width < 700;
+    void openEpisodes() => _mostrarEpisodios(context, episodes);
+    Future<void> toggleSeriesFavorite() async {
+      await _toggleFavorite(s['series_id'].toString());
+      if (mounted) setState(() {});
+      Navigator.pop(context);
+      _showSeriesDetails(s);
+    }
 
     Navigator.push(
         context,
@@ -315,8 +335,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                         child: Image.network(s['cover'] ?? '',
                                             width: isMobile ? 96 : 140,
                                             fit: BoxFit.cover,
-                                            cacheWidth:
-                                                isMobile ? 96 : 140)),
+                                            cacheWidth: isMobile ? 96 : 140)),
                                     SizedBox(width: isMobile ? 12 : 20),
                                     Expanded(
                                         child: Column(
@@ -327,38 +346,39 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                               spacing: 6,
                                               runSpacing: 4,
                                               children: [
-                                            Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
+                                                Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
                                                         horizontal: 8,
                                                         vertical: 4),
-                                                decoration: BoxDecoration(
-                                                    color: orange,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            4)),
-                                                child: Text(duration,
-                                                    style: const TextStyle(
-                                                        color: primaryText,
-                                                        fontSize: 12,
-                                                        fontWeight:
-                                                            FontWeight.bold))),
-                                            Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
+                                                    decoration: BoxDecoration(
+                                                        color: orange,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(4)),
+                                                    child: Text(duration,
+                                                        style: const TextStyle(
+                                                            color: primaryText,
+                                                            fontSize: 12,
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .bold))),
+                                                Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
                                                         horizontal: 8,
                                                         vertical: 4),
-                                                decoration: BoxDecoration(
-                                                    color: secondaryText
-                                                        .withOpacity(0.3),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                            4)),
-                                                child: Text(genre,
-                                                    style: const TextStyle(
-                                                        color: primaryText,
-                                                        fontSize: 12))),
-                                          ]),
+                                                    decoration: BoxDecoration(
+                                                        color: secondaryText
+                                                            .withOpacity(0.3),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(4)),
+                                                    child: Text(genre,
+                                                        style: const TextStyle(
+                                                            color: primaryText,
+                                                            fontSize: 12))),
+                                              ]),
                                           const SizedBox(height: 12),
                                           Text(s['name'] ?? '',
                                               style: TextStyle(
@@ -381,62 +401,65 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                               crossAxisAlignment:
                                                   WrapCrossAlignment.center,
                                               children: [
-                                            ElevatedButton.icon(
-                                                style: ElevatedButton.styleFrom(
-                                                    backgroundColor:
-                                                        orange,
-                                                    foregroundColor:
-                                                        primaryText,
-                                                    padding:
-                                                        EdgeInsets.symmetric(
-                                                            horizontal:
-                                                                isMobile
-                                                                    ? 16
-                                                                    : 24,
-                                                            vertical: isMobile
-                                                                ? 10
-                                                                : 12),
-                                                    shape: RoundedRectangleBorder(
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                                8))),
-                                                icon: const Icon(
-                                                    Icons.play_arrow),
-                                                label: Text('Assistir',
-                                                    style: TextStyle(
-                                                        fontSize: isMobile
-                                                            ? 14
-                                                            : 16)),
-                                                onPressed: () =>
-                                                    _mostrarEpisodios(
-                                                        context, episodes)),
-                                            // BOTÃO DE FAVORITO NA TELA DE DETALHES
-                                            IconButton(
-                                                style: IconButton.styleFrom(
-                                                    backgroundColor:
-                                                        secondaryText
-                                                        .withOpacity(0.3),
-                                                    padding:
-                                                        EdgeInsets.all(
+                                                TvFocusable(
+                                                  onTap: openEpisodes,
+                                                  autofocus: true,
+                                                  child: ElevatedButton.icon(
+                                                    style: ElevatedButton.styleFrom(
+                                                        backgroundColor: orange,
+                                                        foregroundColor:
+                                                            primaryText,
+                                                        padding: EdgeInsets
+                                                            .symmetric(
+                                                                horizontal:
+                                                                    isMobile
+                                                                        ? 16
+                                                                        : 24,
+                                                                vertical:
+                                                                    isMobile
+                                                                        ? 10
+                                                                        : 12),
+                                                        shape: RoundedRectangleBorder(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                                        8))),
+                                                    icon: const Icon(
+                                                        Icons.play_arrow),
+                                                    label: Text('Assistir',
+                                                        style: TextStyle(
+                                                            fontSize: isMobile
+                                                                ? 14
+                                                                : 16)),
+                                                    onPressed: openEpisodes,
+                                                  ),
+                                                ),
+                                                // BOTÃO DE FAVORITO NA TELA DE DETALHES
+                                                TvFocusable(
+                                                  onTap: toggleSeriesFavorite,
+                                                  child: IconButton(
+                                                    style: IconButton.styleFrom(
+                                                        backgroundColor:
+                                                            secondaryText
+                                                                .withOpacity(
+                                                                    0.3),
+                                                        padding: EdgeInsets.all(
                                                             isMobile ? 8 : 12)),
-                                                icon: Icon(
-                                                    isFav
-                                                        ? Icons.favorite
-                                                        : Icons.favorite_border,
-                                                    color: isFav
-                                                        ? Colors.red
-                                                        : primaryText,
-                                                    size:
-                                                        isMobile ? 24 : 28),
-                                                onPressed: () async {
-                                                  await _toggleFavorite(
-                                                      s['series_id']
-                                                          .toString());
-                                                  if (mounted) setState(() {});
-                                                  Navigator.pop(context);
-                                                  _showSeriesDetails(s);
-                                                }),
-                                          ])
+                                                    icon: Icon(
+                                                        isFav
+                                                            ? Icons.favorite
+                                                            : Icons
+                                                                .favorite_border,
+                                                        color: isFav
+                                                            ? Colors.red
+                                                            : primaryText,
+                                                        size:
+                                                            isMobile ? 24 : 28),
+                                                    onPressed:
+                                                        toggleSeriesFavorite,
+                                                  ),
+                                                ),
+                                              ])
                                         ])),
                                   ])),
                         ]))),
@@ -464,9 +487,12 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                           itemCount: suggestions.length,
                                           itemBuilder: (ctx, i) {
                                             final sug = suggestions[i];
-                                            return GestureDetector(
-                                                onTap: () =>
-                                                    _showSeriesDetails(sug),
+                                            Future<void> openSuggestion() =>
+                                                _showSeriesDetails(sug);
+                                            return TvFocusable(
+                                              onTap: openSuggestion,
+                                              child: GestureDetector(
+                                                onTap: openSuggestion,
                                                 child: Container(
                                                     width: 140,
                                                     margin: const EdgeInsets
@@ -492,12 +518,11 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                                                           .infinity,
                                                                       cacheWidth:
                                                                           140,
-                                                                      errorBuilder: (_,
-                                                                              __,
-                                                                              ___) =>
-                                                                          Container(
-                                                                              color: elevated,
-                                                                              child: const Icon(Icons.tv, color: disabledText))))),
+                                                                      errorBuilder: (_, __, ___) => Container(
+                                                                          color:
+                                                                              elevated,
+                                                                          child:
+                                                                              const Icon(Icons.tv, color: disabledText))))),
                                                           const SizedBox(
                                                               height: 8),
                                                           Text(
@@ -511,7 +536,9 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                                                       .white,
                                                                   fontSize:
                                                                       12)),
-                                                        ])));
+                                                        ])),
+                                              ),
+                                            );
                                           })),
                                 ]))),
                   ]),
@@ -543,177 +570,206 @@ class _SeriesScreenState extends State<SeriesScreen> {
                         title: Text('Temporada $season',
                             style: TextStyle(
                                 color: orange, fontWeight: FontWeight.bold)),
-                        children: eps
-                            .map((ep) => ListTile(
-                                  title: Text(ep['title'] ?? 'Episódio',
-                                      style:
-                                          const TextStyle(color: primaryText)),
-                                  subtitle: Text('EP ${ep['episode_num']}',
-                                      style:
-                                          const TextStyle(color: secondaryText)),
-                                  trailing: const Icon(Icons.play_circle_fill,
-                                      color: Colors.green),
-                                  onTap: () {
-                                    Navigator.pop(ctx);
-                                    final ext =
-                                        ep['container_extension'] ?? 'mp4';
-                                    final url =
-                                        '${widget.server}/series/${widget.username}/${widget.password}/${ep['id']}.$ext';
-                                    Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                            builder: (_) => PlayerScreen(
-                                                channelName: ep['title'] ?? '',
-                                                server: widget.server,
-                                                username: widget.username,
-                                                password: widget.password,
-                                                streamId: ep['id'].toString(),
-                                                directUrl: url,
-                                                isLive: false)));
-                                  },
-                                ))
-                            .toList());
+                        children: eps.map((ep) {
+                          void playEpisode() {
+                            Navigator.pop(ctx);
+                            final ext = ep['container_extension'] ?? 'mp4';
+                            final url =
+                                '${widget.server}/series/${widget.username}/${widget.password}/${ep['id']}.$ext';
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PlayerScreen(
+                                  channelName: ep['title'] ?? '',
+                                  server: widget.server,
+                                  username: widget.username,
+                                  password: widget.password,
+                                  streamId: ep['id'].toString(),
+                                  directUrl: url,
+                                  isLive: false,
+                                ),
+                              ),
+                            );
+                          }
+
+                          return TvFocusable(
+                            onTap: playEpisode,
+                            child: ListTile(
+                              title: Text(ep['title'] ?? 'Episódio',
+                                  style: const TextStyle(color: primaryText)),
+                              subtitle: Text('EP ${ep['episode_num']}',
+                                  style: const TextStyle(color: secondaryText)),
+                              trailing: const Icon(Icons.play_circle_fill,
+                                  color: Colors.green),
+                              onTap: playEpisode,
+                            ),
+                          );
+                        }).toList());
                   }).toList(),
                 ])));
   }
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
     return Scaffold(
       backgroundColor: bg,
-      body: Column(
-        children: [
-          // BARRA DE PESQUISA
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              onChanged: _filterSeries,
-              style: const TextStyle(color: primaryText),
-              decoration: InputDecoration(
-                hintText: 'Buscar em séries...',
-                hintStyle: const TextStyle(color: disabledText),
-                prefixIcon: const Icon(Icons.search, color: secondaryText),
-                filled: true,
-                fillColor: panel,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(30),
-                  borderSide: BorderSide.none,
+      body: SafeArea(
+        child: OverscanPadding(
+          child: Column(
+            children: [
+              // BARRA DE PESQUISA
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, isMobile ? 20 : 16, 16, 8),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _filterSeries,
+                  style: const TextStyle(color: primaryText),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar em séries...',
+                    hintStyle: const TextStyle(color: disabledText),
+                    prefixIcon: const Icon(Icons.search, color: secondaryText),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    filled: true,
+                    fillColor: panel,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(30),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
 
-          // CATEGORIAS
-          SizedBox(
-            height: 50,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: categories.length,
-              itemBuilder: (ctx, i) {
-                final cat = categories[i];
-                bool isSelected =
-                    selectedCategoryId == cat['category_id'].toString();
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(
-                      cat['category_name'],
-                      style: TextStyle(
-                        color: isSelected ? primaryText : secondaryText,
-                        fontSize: 12,
-                      ),
-                    ),
-                    selected: isSelected,
-                    selectedColor: orange,
-                    backgroundColor: panel,
-                    showCheckmark: false,
-                    side:
-                        BorderSide(color: isSelected ? orange : border),
-                    onSelected: (_) =>
-                        _loadSeries(cat['category_id'].toString()),
-                  ),
-                );
-              },
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          // GRID DE SÉRIES
-          Expanded(
-            child: loading
-                ? Center(child: CircularProgressIndicator(color: orange))
-                : filteredSeries.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'Nenhuma série encontrada.',
-                          style: TextStyle(color: secondaryText),
-                        ),
-                      )
-                    : GridView.builder(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        // SEM O 'CONST' AQUI E COM O MEDIAQUERY
-                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent:
-                              MediaQuery.of(context).size.width < 800
-                                  ? 110
-                                  : 160,
-                          childAspectRatio: 0.60,
-                          crossAxisSpacing:
-                              MediaQuery.of(context).size.width < 800 ? 8 : 12,
-                          mainAxisSpacing:
-                              MediaQuery.of(context).size.width < 800 ? 12 : 16,
-                        ),
-                        itemCount: filteredSeries.length,
-                        itemBuilder: (ctx, i) {
-                          final s = filteredSeries[i];
-                          return InkWell(
-                            onTap: () => _showSeriesDetails(s),
-                            borderRadius: BorderRadius.circular(8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Image.network(
-                                      s['cover'] ?? '',
-                                      fit: BoxFit.cover,
-                                      width: double.infinity,
-                                      cacheWidth:
-                                          MediaQuery.of(context).size.width <
-                                                  800
-                                              ? 110
-                                              : 160,
-                                      errorBuilder: (_, __, ___) => Container(
-                                        color: elevated,
-                                        child: const Icon(Icons.tv,
-                                            color: disabledText),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  s['name'] ?? '',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: primaryText,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
+              // CATEGORIAS
+              SizedBox(
+                height: 50,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: categories.length,
+                  itemBuilder: (ctx, i) {
+                    final cat = categories[i];
+                    bool isSelected =
+                        selectedCategoryId == cat['category_id'].toString();
+                    Future<void> selectCategory() =>
+                        _loadSeries(cat['category_id'].toString());
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: TvFocusable(
+                        onTap: selectCategory,
+                        child: ChoiceChip(
+                          label: Text(
+                            cat['category_name'],
+                            style: TextStyle(
+                              color: isSelected ? primaryText : secondaryText,
+                              fontSize: 12,
                             ),
-                          );
-                        },
+                          ),
+                          selected: isSelected,
+                          selectedColor: orange,
+                          backgroundColor: panel,
+                          showCheckmark: false,
+                          side: BorderSide(color: isSelected ? orange : border),
+                          onSelected: (_) => selectCategory(),
+                        ),
                       ),
+                    );
+                  },
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              // GRID DE SÉRIES
+              Expanded(
+                child: loading
+                    ? Center(child: CircularProgressIndicator(color: orange))
+                    : filteredSeries.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'Nenhuma série encontrada.',
+                              style: TextStyle(color: secondaryText),
+                            ),
+                          )
+                        : GridView.builder(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
+                            // SEM O 'CONST' AQUI E COM O MEDIAQUERY
+                            gridDelegate:
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent:
+                                  MediaQuery.of(context).size.width < 800
+                                      ? 110
+                                      : 160,
+                              childAspectRatio: 0.60,
+                              crossAxisSpacing:
+                                  MediaQuery.of(context).size.width < 800
+                                      ? 8
+                                      : 12,
+                              mainAxisSpacing:
+                                  MediaQuery.of(context).size.width < 800
+                                      ? 12
+                                      : 16,
+                            ),
+                            itemCount: filteredSeries.length,
+                            itemBuilder: (ctx, i) {
+                              final s = filteredSeries[i];
+                              Future<void> openDetails() =>
+                                  _showSeriesDetails(s);
+                              return TvFocusable(
+                                onTap: openDetails,
+                                child: InkWell(
+                                  onTap: openDetails,
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          child: Image.network(
+                                            s['cover'] ?? '',
+                                            fit: BoxFit.cover,
+                                            width: double.infinity,
+                                            cacheWidth: MediaQuery.of(context)
+                                                        .size
+                                                        .width <
+                                                    800
+                                                ? 110
+                                                : 160,
+                                            errorBuilder: (_, __, ___) =>
+                                                Container(
+                                              color: elevated,
+                                              child: const Icon(Icons.tv,
+                                                  color: disabledText),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        s['name'] ?? '',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: primaryText,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

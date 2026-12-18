@@ -4,13 +4,20 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:ui';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
-import 'package:iptv_player/core/storage/parental_control_service.dart';
 import 'package:iptv_player/core/storage/favorites_service.dart';
+import 'package:iptv_player/core/widgets/overscan_padding.dart';
+import 'package:iptv_player/core/widgets/tv_focusable.dart';
 
 class MoviesScreen extends StatefulWidget {
   final String server;
   final String username;
   final String password;
+
+  static void clearCache() {
+    _MoviesScreenState._cacheCategories = [];
+    _MoviesScreenState._cacheMovies = {};
+  }
+
   const MoviesScreen(
       {super.key,
       required this.server,
@@ -31,7 +38,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
   bool loading = true;
   String selectedCategoryId = 'all';
   final TextEditingController _searchController = TextEditingController();
-  final ParentalControlService _parental = ParentalControlService();
 
   static const Color orange = Color(0xFFFF6D1A);
   static const Color bg = Color(0xFF070503);
@@ -61,6 +67,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
 
   Future<void> _loadCategories() async {
     if (_cacheCategories.isNotEmpty) {
+      _cacheCategories = _cacheCategories
+          .where((cat) =>
+              cat['category_id'].toString() != 'adultos' &&
+              !AdultFilter.isAdult(cat['category_name'].toString()))
+          .toList();
       setState(() {
         categories = _cacheCategories;
         loading = false;
@@ -83,7 +94,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
         {'category_id': 'all', 'category_name': 'Todos'},
         {'category_id': 'favorites', 'category_name': 'Favoritos'},
         ...safeCats,
-        {'category_id': 'adultos', 'category_name': 'Adultos'}
       ];
 
       setState(() {
@@ -95,11 +105,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
   }
 
   Future<void> _loadMovies(String catId) async {
-    if (catId == 'adultos') {
-      final allowed = await _pedirPin();
-      if (!allowed) return;
-    }
-
     setState(() {
       loading = true;
       selectedCategoryId = catId;
@@ -114,7 +119,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
       if (res.statusCode == 200) {
         final data = json.decode(res.body) as List;
         List<dynamic> favMovies = data
-            .where((m) => favoriteIds.contains(m['stream_id'].toString()))
+            .where((m) =>
+                favoriteIds.contains(m['stream_id'].toString()) &&
+                !AdultFilter.isAdult(m['name'].toString()))
             .toList();
         setState(() {
           movies = favMovies;
@@ -126,31 +133,15 @@ class _MoviesScreenState extends State<MoviesScreen> {
     }
 
     if (_cacheMovies.containsKey(catId)) {
+      final safeMovies = _cacheMovies[catId]!
+          .where((m) => !AdultFilter.isAdult(m['name'].toString()))
+          .toList();
+      _cacheMovies[catId] = safeMovies;
       setState(() {
-        movies = _cacheMovies[catId]!;
+        movies = safeMovies;
         filteredMovies = movies;
         loading = false;
       });
-      return;
-    }
-
-    if (catId == 'adultos') {
-      final res = await http.get(
-          Uri.parse(
-              '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_vod_streams'),
-          headers: headers);
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body) as List;
-        List<dynamic> adultMovies = data
-            .where((m) => AdultFilter.isAdult(m['name'].toString()))
-            .toList();
-        _cacheMovies[catId] = adultMovies;
-        setState(() {
-          movies = adultMovies;
-          filteredMovies = adultMovies;
-          loading = false;
-        });
-      }
       return;
     }
 
@@ -186,48 +177,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
     });
   }
 
-  Future<bool> _pedirPin() async {
-    final controller = TextEditingController();
-    final allowed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: panel,
-        title:
-            const Text('Área Restrita', style: TextStyle(color: primaryText)),
-        content: TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            obscureText: true,
-            maxLength: 4,
-            style: const TextStyle(color: primaryText),
-            decoration: const InputDecoration(
-                labelText: 'Digite o PIN',
-                labelStyle: TextStyle(color: secondaryText))),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar',
-                  style: TextStyle(color: secondaryText))),
-          ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: orange),
-              onPressed: () async {
-                if (await _parental.checkPin(controller.text))
-                  Navigator.pop(ctx, true);
-                else {
-                  if (!ctx.mounted) return;
-                  ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-                      content: Text('PIN Incorreto!'),
-                      backgroundColor: Colors.red));
-                }
-              },
-              child: const Text('Entrar')),
-        ],
-      ),
-    );
-    return allowed ?? false;
-  }
-
   Future<void> _showMovieDetails(Map<String, dynamic> m) async {
     showDialog(
         context: context,
@@ -259,6 +208,33 @@ class _MoviesScreenState extends State<MoviesScreen> {
 
     final isFav = favoriteIds.contains(m['stream_id'].toString());
     final isMobile = MediaQuery.sizeOf(context).width < 700;
+    void watchMovie() {
+      Navigator.pop(context);
+      final ext = m['container_extension'] ?? 'mp4';
+      final url =
+          '${widget.server}/movie/${widget.username}/${widget.password}/${m['stream_id']}.$ext';
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PlayerScreen(
+            channelName: m['name'],
+            server: widget.server,
+            username: widget.username,
+            password: widget.password,
+            streamId: m['stream_id'].toString(),
+            directUrl: url,
+            isLive: false,
+          ),
+        ),
+      );
+    }
+
+    Future<void> toggleMovieFavorite() async {
+      await _toggleFavorite(m['stream_id'].toString());
+      if (mounted) setState(() {});
+      Navigator.pop(context);
+      _showMovieDetails(m);
+    }
 
     Navigator.push(
         context,
@@ -374,18 +350,24 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                               crossAxisAlignment:
                                                   WrapCrossAlignment.center,
                                               children: [
-                                                ElevatedButton.icon(
+                                                TvFocusable(
+                                                  onTap: watchMovie,
+                                                  autofocus: true,
+                                                  child: ElevatedButton.icon(
                                                     style: ElevatedButton.styleFrom(
                                                         backgroundColor: orange,
                                                         foregroundColor:
                                                             primaryText,
-                                                        padding: EdgeInsets.symmetric(
-                                                            horizontal: isMobile
-                                                                ? 16
-                                                                : 24,
-                                                            vertical: isMobile
-                                                                ? 10
-                                                                : 12),
+                                                        padding: EdgeInsets
+                                                            .symmetric(
+                                                                horizontal:
+                                                                    isMobile
+                                                                        ? 16
+                                                                        : 24,
+                                                                vertical:
+                                                                    isMobile
+                                                                        ? 10
+                                                                        : 12),
                                                         shape: RoundedRectangleBorder(
                                                             borderRadius:
                                                                 BorderRadius
@@ -398,34 +380,12 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                                             fontSize: isMobile
                                                                 ? 14
                                                                 : 16)),
-                                                    onPressed: () {
-                                                      Navigator.pop(context);
-                                                      final ext =
-                                                          m['container_extension'] ??
-                                                              'mp4';
-                                                      final url =
-                                                          '${widget.server}/movie/${widget.username}/${widget.password}/${m['stream_id']}.$ext';
-                                                      Navigator.push(
-                                                          context,
-                                                          MaterialPageRoute(
-                                                              builder: (_) => PlayerScreen(
-                                                                  channelName:
-                                                                      m['name'],
-                                                                  server: widget
-                                                                      .server,
-                                                                  username: widget
-                                                                      .username,
-                                                                  password: widget
-                                                                      .password,
-                                                                  streamId: m[
-                                                                          'stream_id']
-                                                                      .toString(),
-                                                                  directUrl:
-                                                                      url,
-                                                                  isLive:
-                                                                      false)));
-                                                    }),
-                                                IconButton(
+                                                    onPressed: watchMovie,
+                                                  ),
+                                                ),
+                                                TvFocusable(
+                                                  onTap: toggleMovieFavorite,
+                                                  child: IconButton(
                                                     style: IconButton.styleFrom(
                                                         backgroundColor:
                                                             secondaryText
@@ -443,15 +403,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                                             : primaryText,
                                                         size:
                                                             isMobile ? 24 : 28),
-                                                    onPressed: () async {
-                                                      await _toggleFavorite(
-                                                          m['stream_id']
-                                                              .toString());
-                                                      if (mounted)
-                                                        setState(() {});
-                                                      Navigator.pop(context);
-                                                      _showMovieDetails(m);
-                                                    }),
+                                                    onPressed:
+                                                        toggleMovieFavorite,
+                                                  ),
+                                                ),
                                               ])
                                         ])),
                                   ])),
@@ -480,9 +435,12 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                           itemCount: suggestions.length,
                                           itemBuilder: (ctx, i) {
                                             final sug = suggestions[i];
-                                            return GestureDetector(
-                                                onTap: () =>
-                                                    _showMovieDetails(sug),
+                                            Future<void> openSuggestion() =>
+                                                _showMovieDetails(sug);
+                                            return TvFocusable(
+                                              onTap: openSuggestion,
+                                              child: GestureDetector(
+                                                onTap: openSuggestion,
                                                 child: Container(
                                                     width: 140,
                                                     margin: const EdgeInsets
@@ -526,7 +484,9 @@ class _MoviesScreenState extends State<MoviesScreen> {
                                                                       .white,
                                                                   fontSize:
                                                                       12)),
-                                                        ])));
+                                                        ])),
+                                              ),
+                                            );
                                           })),
                                 ]))),
                   ]),
@@ -535,122 +495,149 @@ class _MoviesScreenState extends State<MoviesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
     return Scaffold(
       backgroundColor: bg,
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              onChanged: _filterMovies,
-              style: const TextStyle(color: primaryText),
-              decoration: InputDecoration(
-                hintText: 'Buscar em filmes...',
-                hintStyle: const TextStyle(color: disabledText),
-                prefixIcon: const Icon(Icons.search, color: secondaryText),
-                filled: true,
-                fillColor: panel,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(30),
-                    borderSide: BorderSide.none),
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 50,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: categories.length,
-              itemBuilder: (ctx, i) {
-                final cat = categories[i];
-                bool isSelected =
-                    selectedCategoryId == cat['category_id'].toString();
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(cat['category_name'],
-                        style: TextStyle(
-                            color: isSelected ? primaryText : secondaryText,
-                            fontSize: 12)),
-                    selected: isSelected,
-                    selectedColor: orange,
-                    backgroundColor: panel,
-                    showCheckmark: false,
-                    side: BorderSide(color: isSelected ? orange : border),
-                    onSelected: (_) =>
-                        _loadMovies(cat['category_id'].toString()),
+      body: SafeArea(
+        child: OverscanPadding(
+          child: Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, isMobile ? 20 : 16, 16, 8),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _filterMovies,
+                  style: const TextStyle(color: primaryText),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar em filmes...',
+                    hintStyle: const TextStyle(color: disabledText),
+                    prefixIcon: const Icon(Icons.search, color: secondaryText),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    filled: true,
+                    fillColor: panel,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(30),
+                        borderSide: BorderSide.none),
                   ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: loading
-                ? Center(child: CircularProgressIndicator(color: orange))
-                : filteredMovies.isEmpty
-                    ? const Center(
-                        child: Text('Nenhum filme encontrado.',
-                            style: TextStyle(color: secondaryText)))
-                    : GridView.builder(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent:
-                              MediaQuery.of(context).size.width < 800
-                                  ? 110
-                                  : 160,
-                          childAspectRatio: 0.60,
-                          crossAxisSpacing:
-                              MediaQuery.of(context).size.width < 800 ? 8 : 12,
-                          mainAxisSpacing:
-                              MediaQuery.of(context).size.width < 800 ? 12 : 16,
+                ),
+              ),
+              SizedBox(
+                height: 50,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: categories.length,
+                  itemBuilder: (ctx, i) {
+                    final cat = categories[i];
+                    bool isSelected =
+                        selectedCategoryId == cat['category_id'].toString();
+                    Future<void> selectCategory() =>
+                        _loadMovies(cat['category_id'].toString());
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: TvFocusable(
+                        onTap: selectCategory,
+                        child: ChoiceChip(
+                          label: Text(cat['category_name'],
+                              style: TextStyle(
+                                  color:
+                                      isSelected ? primaryText : secondaryText,
+                                  fontSize: 12)),
+                          selected: isSelected,
+                          selectedColor: orange,
+                          backgroundColor: panel,
+                          showCheckmark: false,
+                          side: BorderSide(color: isSelected ? orange : border),
+                          onSelected: (_) => selectCategory(),
                         ),
-                        itemCount: filteredMovies.length,
-                        itemBuilder: (ctx, i) {
-                          final m = filteredMovies[i];
-                          return InkWell(
-                            onTap: () => _showMovieDetails(m),
-                            borderRadius: BorderRadius.circular(8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Image.network(
-                                      m['stream_icon'] ?? '',
-                                      fit: BoxFit.cover,
-                                      width: double.infinity,
-                                      cacheWidth:
-                                          MediaQuery.of(context).size.width <
-                                                  800
-                                              ? 110
-                                              : 160,
-                                      errorBuilder: (_, __, ___) => Container(
-                                          color: elevated,
-                                          child: const Icon(Icons.movie,
-                                              color: disabledText)),
-                                    ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: loading
+                    ? Center(child: CircularProgressIndicator(color: orange))
+                    : filteredMovies.isEmpty
+                        ? const Center(
+                            child: Text('Nenhum filme encontrado.',
+                                style: TextStyle(color: secondaryText)))
+                        : GridView.builder(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
+                            gridDelegate:
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent:
+                                  MediaQuery.of(context).size.width < 800
+                                      ? 110
+                                      : 160,
+                              childAspectRatio: 0.60,
+                              crossAxisSpacing:
+                                  MediaQuery.of(context).size.width < 800
+                                      ? 8
+                                      : 12,
+                              mainAxisSpacing:
+                                  MediaQuery.of(context).size.width < 800
+                                      ? 12
+                                      : 16,
+                            ),
+                            itemCount: filteredMovies.length,
+                            itemBuilder: (ctx, i) {
+                              final m = filteredMovies[i];
+                              Future<void> openDetails() =>
+                                  _showMovieDetails(m);
+                              return TvFocusable(
+                                onTap: openDetails,
+                                child: InkWell(
+                                  onTap: openDetails,
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          child: Image.network(
+                                            m['stream_icon'] ?? '',
+                                            fit: BoxFit.cover,
+                                            width: double.infinity,
+                                            cacheWidth: MediaQuery.of(context)
+                                                        .size
+                                                        .width <
+                                                    800
+                                                ? 110
+                                                : 160,
+                                            errorBuilder: (_, __, ___) =>
+                                                Container(
+                                                    color: elevated,
+                                                    child: const Icon(
+                                                        Icons.movie,
+                                                        color: disabledText)),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(m['name'] ?? '',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              color: primaryText,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold)),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                Text(m['name'] ?? '',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        color: primaryText,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
+                              );
+                            },
+                          ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

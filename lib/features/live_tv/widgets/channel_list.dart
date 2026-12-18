@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:iptv_player/core/widgets/tv_focusable.dart';
 
 class ChannelList extends StatelessWidget {
   final List<Map<String, dynamic>> channels;
@@ -60,65 +61,81 @@ class ChannelList extends StatelessWidget {
                     final epgProgress =
                         (ch['epg_progress'] as num?)?.toDouble() ?? 0.0;
                     final hasEpg = epgTitle.trim().isNotEmpty;
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 4),
-                      leading: SizedBox(
-                        width: 45,
-                        height: 45,
-                        child: Image.network(
-                          ch['stream_icon'] ?? '',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) =>
-                              const Icon(Icons.tv, color: Color(0xFF7C6E61)),
+                    void selectChannel() => onChannelTap(ch, i);
+                    void toggleFavorite() => onToggleFavorite(streamId);
+                    return TvFocusable(
+                      onTap: selectChannel,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 4),
+                        leading: SizedBox(
+                          width: 45,
+                          height: 45,
+                          child: Image.network(
+                            ch['stream_icon'] ?? '',
+                            cacheWidth: MediaQuery.sizeOf(context).width < 700
+                                ? 80
+                                : 120,
+                            fit: BoxFit.contain,
+                            loadingBuilder: (ctx, child, progress) =>
+                                progress == null
+                                    ? child
+                                    : const Icon(Icons.tv, color: Colors.grey),
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.tv, color: Color(0xFF7C6E61)),
+                          ),
                         ),
-                      ),
-                      title: Text(
-                        ch['name'] ?? '',
-                        style: const TextStyle(
-                            color: Color(0xFFF5F1EA), fontSize: 14),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: hasEpg
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  epgTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: Color(0xFFB9A995), fontSize: 12),
-                                ),
-                                const SizedBox(height: 4),
-                                LinearProgressIndicator(
-                                  value: epgProgress.clamp(0.0, 1.0).toDouble(),
-                                  color: const Color(0xFFFF6D1A),
-                                  backgroundColor: const Color(0xFF2A211C),
-                                  minHeight: 3,
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '$epgStart - $epgEnd',
-                                  style: const TextStyle(
-                                      color: Color(0xFF7C6E61), fontSize: 11),
-                                ),
-                              ],
-                            )
-                          : null,
-                      trailing: IconButton(
-                        icon: Icon(
-                          isFav ? Icons.star : Icons.star_border,
-                          color: isFav
-                              ? const Color(0xFFFF8A00)
-                              : const Color(0xFF7C6E61),
-                          size: 22,
+                        title: Text(
+                          ch['name'] ?? '',
+                          style: const TextStyle(
+                              color: Color(0xFFF5F1EA), fontSize: 14),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        onPressed: () => onToggleFavorite(streamId),
+                        subtitle: hasEpg
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    epgTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: Color(0xFFB9A995), fontSize: 12),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  LinearProgressIndicator(
+                                    value:
+                                        epgProgress.clamp(0.0, 1.0).toDouble(),
+                                    color: const Color(0xFFFF6D1A),
+                                    backgroundColor: const Color(0xFF2A211C),
+                                    minHeight: 3,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '$epgStart - $epgEnd',
+                                    style: const TextStyle(
+                                        color: Color(0xFF7C6E61), fontSize: 11),
+                                  ),
+                                ],
+                              )
+                            : null,
+                        trailing: TvFocusable(
+                          onTap: toggleFavorite,
+                          child: IconButton(
+                            icon: Icon(
+                              isFav ? Icons.star : Icons.star_border,
+                              color: isFav
+                                  ? const Color(0xFFFF8A00)
+                                  : const Color(0xFF7C6E61),
+                              size: 22,
+                            ),
+                            onPressed: toggleFavorite,
+                          ),
+                        ),
+                        onTap: selectChannel,
                       ),
-                      onTap: () => onChannelTap(ch, i),
                     );
                   },
                 ),

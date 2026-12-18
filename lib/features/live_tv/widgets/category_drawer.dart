@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 class CategoryDrawer extends StatelessWidget {
   final List<dynamic> categories;
@@ -21,8 +21,7 @@ class CategoryDrawer extends StatelessWidget {
       child: SafeArea(
         child: loading
             ? const Center(
-                child: CircularProgressIndicator(
-                    color: Color(0xFFFF6D1A)))
+                child: CircularProgressIndicator(color: Color(0xFFFF6D1A)))
             : ListView.builder(
                 itemCount: categories.length,
                 itemBuilder: (ctx, i) {
@@ -51,4 +50,3 @@ class CategoryDrawer extends StatelessWidget {
     );
   }
 }
-

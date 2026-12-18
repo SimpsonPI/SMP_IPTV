@@ -1,6 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:iptv_player/features/football/data/football_repository.dart';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
+import 'package:iptv_player/core/widgets/overscan_padding.dart';
+import 'package:iptv_player/core/widgets/tv_focusable.dart';
 
 class FutebolHojeScreen extends StatefulWidget {
   final String server;
@@ -31,6 +33,11 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
 
   void _selectGroup(String? group) {
     setState(() => _selectedGroup = group);
+  }
+
+  void _selectAndCloseGroup(BuildContext context, String? group) {
+    Navigator.pop(context);
+    _selectGroup(group);
   }
 
   @override
@@ -77,54 +84,55 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         child: ListView(
           shrinkWrap: true,
           children: [
-            ListTile(
-              leading: const Icon(
-                Icons.sports_soccer,
-                color: Colors.deepOrange,
-              ),
-              title: Text(
-                'Todos os campeonatos',
-                style: TextStyle(
-                  color: _selectedGroup == null
-                      ? Colors.deepOrange
-                      : Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _selectGroup(null);
-              },
-            ),
-            const Divider(color: Colors.white12),
-            ..._matchesByGroup.keys.map(
-              (group) => ListTile(
+            TvFocusable(
+              onTap: () => _selectAndCloseGroup(ctx, null),
+              child: ListTile(
                 leading: const Icon(
-                  Icons.emoji_events,
+                  Icons.sports_soccer,
                   color: Colors.deepOrange,
-                  size: 20,
                 ),
                 title: Text(
-                  group,
+                  'Todos os campeonatos',
                   style: TextStyle(
-                    color: _selectedGroup == group
+                    color: _selectedGroup == null
                         ? Colors.deepOrange
                         : Colors.white,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                trailing: Text(
-                  '${_matchesByGroup[group]!.length}',
-                  style: const TextStyle(
-                    color: Colors.white54,
-                    fontSize: 12,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _selectGroup(group);
-                },
+                onTap: () => _selectAndCloseGroup(ctx, null),
               ),
             ),
+            const Divider(color: Colors.white12),
+            ..._matchesByGroup.keys.map((group) {
+              void selectGroup() => _selectAndCloseGroup(ctx, group);
+              return TvFocusable(
+                onTap: selectGroup,
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.emoji_events,
+                    color: Colors.deepOrange,
+                    size: 20,
+                  ),
+                  title: Text(
+                    group,
+                    style: TextStyle(
+                      color: _selectedGroup == group
+                          ? Colors.deepOrange
+                          : Colors.white,
+                    ),
+                  ),
+                  trailing: Text(
+                    '${_matchesByGroup[group]!.length}',
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 12,
+                    ),
+                  ),
+                  onTap: selectGroup,
+                ),
+              );
+            }),
           ],
         ),
       ),
@@ -167,7 +175,14 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         onTap: onTap,
       );
 
-      return _sidebarCollapsed ? Tooltip(message: title, child: tile) : tile;
+      return TvFocusable(
+        onTap: onTap,
+        child: _sidebarCollapsed ? Tooltip(message: title, child: tile) : tile,
+      );
+    }
+
+    void toggleSidebar() {
+      setState(() => _sidebarCollapsed = !_sidebarCollapsed);
     }
 
     return AnimatedContainer(
@@ -178,16 +193,17 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         children: [
           Row(
             children: [
-              IconButton(
-                icon: Icon(
-                  _sidebarCollapsed
-                      ? Icons.chevron_right
-                      : Icons.chevron_left,
-                  color: Colors.deepOrange,
+              TvFocusable(
+                onTap: toggleSidebar,
+                child: IconButton(
+                  icon: Icon(
+                    _sidebarCollapsed
+                        ? Icons.chevron_right
+                        : Icons.chevron_left,
+                    color: Colors.deepOrange,
+                  ),
+                  onPressed: toggleSidebar,
                 ),
-                onPressed: () {
-                  setState(() => _sidebarCollapsed = !_sidebarCollapsed);
-                },
               ),
               if (!_sidebarCollapsed)
                 const Expanded(
@@ -256,8 +272,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         color: orange,
         child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
-          itemCount:
-              filterBannerCount + visibleGroups.length + emptyStateCount,
+          itemCount: filterBannerCount + visibleGroups.length + emptyStateCount,
           itemBuilder: (ctx, index) {
             if (_selectedGroup != null && index == 0) {
               return Container(
@@ -379,14 +394,16 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
           ),
         ],
       ),
-      body: isMobile
-          ? content
-          : Row(
-              children: [
-                _buildGroupSidebar(),
-                Expanded(child: content),
-              ],
-            ),
+      body: OverscanPadding(
+        child: isMobile
+            ? content
+            : Row(
+                children: [
+                  _buildGroupSidebar(),
+                  Expanded(child: content),
+                ],
+              ),
+      ),
     );
   }
 
@@ -395,7 +412,8 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
     final cardColor = const Color(0xFF211A15);
 
     final parts = m.title.split(RegExp(r'\s+[xX]\s+'));
-    final homeName = m.homeTeam ?? (parts.length >= 2 ? parts[0].trim() : m.title);
+    final homeName =
+        m.homeTeam ?? (parts.length >= 2 ? parts[0].trim() : m.title);
     final awayName = m.awayTeam ?? (parts.length >= 2 ? parts[1].trim() : '');
 
     return Container(
@@ -418,8 +436,11 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
             children: [
               if (m.isLive)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(4)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: Colors.red,
+                      borderRadius: BorderRadius.circular(4)),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -442,7 +463,11 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
                   children: [
                     Icon(Icons.access_time, color: orange, size: 14),
                     const SizedBox(width: 4),
-                    Text('Hoje, ${m.time}', style: TextStyle(color: orange, fontWeight: FontWeight.bold, fontSize: 12)),
+                    Text('Hoje, ${m.time}',
+                        style: TextStyle(
+                            color: orange,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12)),
                   ],
                 ),
             ],
@@ -452,7 +477,9 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(child: _buildTeamBlock(homeName, m.homeLogo, isMobile, orange, alignEnd: true)),
+              Expanded(
+                  child: _buildTeamBlock(homeName, m.homeLogo, isMobile, orange,
+                      alignEnd: true)),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 14),
                 child: Text(
@@ -466,7 +493,9 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
                   ),
                 ),
               ),
-              Expanded(child: _buildTeamBlock(awayName, m.awayLogo, isMobile, orange, alignEnd: false)),
+              Expanded(
+                  child: _buildTeamBlock(awayName, m.awayLogo, isMobile, orange,
+                      alignEnd: false)),
             ],
           ),
           const SizedBox(height: 12),
@@ -492,33 +521,37 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
               runSpacing: 6,
               children: [
                 ...m.channels.map((ch) {
-                  return InkWell(
-                    onTap: () =>
-                        _assistir(ch['stream_id'].toString(), m.title),
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: orange.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                            color: const Color(0xFFFF8A00).withOpacity(0.5)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.play_arrow,
-                              color: Color(0xFFFF8A00), size: 16),
-                          const SizedBox(width: 4),
-                          Text(
-                            ch['name'] ?? '',
-                            style: const TextStyle(
-                                color: Color(0xFFFF8A00),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12),
-                          ),
-                        ],
+                  Future<void> watchChannel() =>
+                      _assistir(ch['stream_id'].toString(), m.title);
+                  return TvFocusable(
+                    onTap: watchChannel,
+                    child: InkWell(
+                      onTap: watchChannel,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: orange.withOpacity(0.12),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                              color: const Color(0xFFFF8A00).withOpacity(0.5)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.play_arrow,
+                                color: Color(0xFFFF8A00), size: 16),
+                            const SizedBox(width: 4),
+                            Text(
+                              ch['name'] ?? '',
+                              style: const TextStyle(
+                                  color: Color(0xFFFF8A00),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   );
@@ -543,7 +576,9 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
     );
   }
 
-  Widget _buildTeamBlock(String name, String? logoUrl, bool isMobile, Color orange, {required bool alignEnd}) {
+  Widget _buildTeamBlock(
+      String name, String? logoUrl, bool isMobile, Color orange,
+      {required bool alignEnd}) {
     final logoSize = isMobile ? 38.0 : 46.0;
     final logoWidget = _buildLogo(logoUrl, logoSize, orange);
     final text = Flexible(
@@ -560,7 +595,8 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
       ),
     );
     return Row(
-      mainAxisAlignment: alignEnd ? MainAxisAlignment.end : MainAxisAlignment.start,
+      mainAxisAlignment:
+          alignEnd ? MainAxisAlignment.end : MainAxisAlignment.start,
       children: alignEnd
           ? [text, const SizedBox(width: 8), logoWidget]
           : [logoWidget, const SizedBox(width: 8), text],
@@ -577,7 +613,8 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
           shape: BoxShape.circle,
           border: Border.all(color: const Color(0xFF2A211C)),
         ),
-        child: Icon(Icons.sports_soccer, color: orange.withOpacity(0.7), size: size * 0.55),
+        child: Icon(Icons.sports_soccer,
+            color: orange.withOpacity(0.7), size: size * 0.55),
       );
     }
     return Container(
@@ -587,14 +624,16 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
         color: Colors.white,
         shape: BoxShape.circle,
         boxShadow: [
-          BoxShadow(color: Colors.black45, blurRadius: 4, offset: const Offset(0, 2)),
+          BoxShadow(
+              color: Colors.black45, blurRadius: 4, offset: const Offset(0, 2)),
         ],
       ),
       padding: const EdgeInsets.all(4),
       child: Image.network(
         logoUrl,
         fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => Icon(Icons.sports_soccer, color: orange.withOpacity(0.7), size: size * 0.55),
+        errorBuilder: (_, __, ___) => Icon(Icons.sports_soccer,
+            color: orange.withOpacity(0.7), size: size * 0.55),
       ),
     );
   }

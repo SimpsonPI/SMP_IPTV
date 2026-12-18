@@ -1,7 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:iptv_player/core/storage/credentials_service.dart';
 import 'package:iptv_player/features/settings/screens/parental_control_screen.dart';
 import 'package:iptv_player/features/dashboard/screens/main_layout_screen.dart';
+import 'package:iptv_player/core/widgets/tv_focusable.dart';
 
 class SettingsScreen extends StatefulWidget {
   final String server;
@@ -25,6 +27,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _loginType = 'xtream';
   final Color orange = const Color(0xFFFF6D1A);
   bool _isLoading = false;
+  bool _hasCredentials = false;
 
   @override
   void initState() {
@@ -41,6 +44,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       userController.text = prefs.getString('username') ?? '';
       passwordController.text = prefs.getString('password') ?? '';
       m3uController.text = prefs.getString('m3u_url') ?? '';
+      final s = prefs.getString('server') ?? prefs.getString('url') ?? '';
+      final m = prefs.getString('m3u_url') ?? '';
+      _hasCredentials = s.isNotEmpty || m.isNotEmpty;
     });
   }
 
@@ -77,6 +83,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
         (route) => false);
   }
 
+  Future<void> _trocarConta() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF552700),
+        title: const Text('Trocar de conta',
+            style: TextStyle(color: Colors.white)),
+        content: const Text(
+          'Tem certeza? As credenciais atuais serão apagadas. Você precisará digitar as novas credenciais de IPTV.',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Apagar e trocar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    await CredentialsService.clearAll();
+    if (!mounted) return;
+
+    serverController.clear();
+    userController.clear();
+    passwordController.clear();
+    m3uController.clear();
+    setState(() {
+      _loginType = 'xtream';
+      _hasCredentials = false;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Credenciais removidas. Digite as novas.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -92,18 +144,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              ChoiceChip(
-                label: const Text('Xtream Codes'),
-                selected: _loginType == 'xtream',
-                selectedColor: orange,
-                onSelected: (val) => setState(() => _loginType = 'xtream'),
+              TvFocusable(
+                onTap: () => setState(() => _loginType = 'xtream'),
+                child: ChoiceChip(
+                  label: const Text('Xtream Codes'),
+                  selected: _loginType == 'xtream',
+                  selectedColor: orange,
+                  onSelected: (val) => setState(() => _loginType = 'xtream'),
+                ),
               ),
               const SizedBox(width: 10),
-              ChoiceChip(
-                label: const Text('M3U Playlist'),
-                selected: _loginType == 'm3u',
-                selectedColor: orange,
-                onSelected: (val) => setState(() => _loginType = 'm3u'),
+              TvFocusable(
+                onTap: () => setState(() => _loginType = 'm3u'),
+                child: ChoiceChip(
+                  label: const Text('M3U Playlist'),
+                  selected: _loginType == 'm3u',
+                  selectedColor: orange,
+                  onSelected: (val) => setState(() => _loginType = 'm3u'),
+                ),
               ),
             ],
           ),
@@ -135,32 +193,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 24),
           SizedBox(
             height: 50,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: orange,
-                  foregroundColor: const Color(0xFFF5F1EA)),
-              onPressed: _isLoading ? null : _salvar,
-              child: _isLoading
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text('SALVAR E CONECTAR',
-                      style: TextStyle(fontWeight: FontWeight.bold)),
+            child: TvFocusable(
+              onTap: _isLoading ? () {} : _salvar,
+              autofocus: true,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: orange,
+                    foregroundColor: const Color(0xFFF5F1EA)),
+                onPressed: _isLoading ? null : _salvar,
+                child: _isLoading
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text('SALVAR E CONECTAR',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
             ),
           ),
+          if (_hasCredentials) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 48,
+              child: TvFocusable(
+                onTap: _isLoading ? () {} : _trocarConta,
+                child: OutlinedButton.icon(
+                  onPressed: _isLoading ? null : _trocarConta,
+                  icon: const Icon(Icons.logout, color: Colors.redAccent),
+                  label: const Text(
+                    'Trocar de conta',
+                    style: TextStyle(
+                        color: Colors.redAccent, fontWeight: FontWeight.bold),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.redAccent),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 32),
           const Divider(color: Color(0xFF2A211C)),
           const SizedBox(height: 16),
           Card(
             color: const Color(0xFF16110D),
-            child: ListTile(
-              leading: Icon(Icons.lock, color: orange),
-              title: const Text('Controle dos Pais',
-                  style: TextStyle(color: Color(0xFFF5F1EA))),
-              trailing: const Icon(Icons.chevron_right,
-                  color: Color(0xFF7C6E61)),
+            child: TvFocusable(
               onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const ParentalControlScreen())),
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const ParentalControlScreen()),
+              ),
+              child: ListTile(
+                leading: Icon(Icons.lock, color: orange),
+                title: const Text('Controle dos Pais',
+                    style: TextStyle(color: Color(0xFFF5F1EA))),
+                trailing:
+                    const Icon(Icons.chevron_right, color: Color(0xFF7C6E61)),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const ParentalControlScreen())),
+              ),
             ),
           ),
         ],
@@ -181,4 +273,3 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
-
