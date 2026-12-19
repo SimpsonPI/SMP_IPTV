@@ -8,12 +8,14 @@ import 'package:iptv_player/core/widgets/tv_focusable.dart';
 class PlayerTopBar extends StatelessWidget {
   final String title;
   final VoidCallback onBack;
+  final VoidCallback? onSwitchTabTap;
   final VoidCallback? onChannelsTap;
 
   const PlayerTopBar({
     super.key,
     required this.title,
     required this.onBack,
+    this.onSwitchTabTap,
     this.onChannelsTap,
   });
 
@@ -59,6 +61,12 @@ class PlayerTopBar extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (onSwitchTabTap != null)
+            IconButton(
+              icon: const Icon(Icons.dashboard, color: Colors.white),
+              tooltip: 'Ao Vivo / Filmes / Séries',
+              onPressed: onSwitchTabTap,
+            ),
           if (onChannelsTap != null)
             TvFocusable(
               onTap: onChannelsTap!,

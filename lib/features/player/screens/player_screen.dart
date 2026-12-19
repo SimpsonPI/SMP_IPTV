@@ -9,14 +9,18 @@ import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
 import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
 import 'package:iptv_player/features/player/widgets/player_background.dart';
 import 'package:iptv_player/core/utils/tv_detector.dart';
+import 'package:iptv_player/features/dashboard/screens/main_layout_screen.dart';
 import 'package:iptv_player/core/media/media_session_bridge.dart';
 import 'package:iptv_player/core/media/media_session_handler.dart';
 import 'package:iptv_player/main.dart' show audioHandler;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness/screen_brightness.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class PlayerScreen extends StatefulWidget {
   final String channelName;
@@ -55,6 +59,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   String? _currentDirectUrl;
   int _currentIndex = 0;
   List<EpgProgramItem> _liveEpgPrograms = [];
+  bool _showEpgToast = false;
+  Timer? _epgToastTimer;
+  EpgProgramItem? _epgToastProgram;
   int _openToken = 0;
   Timer? _firstFrameTimer;
   int _reconnectAttempt = 0;
@@ -145,6 +152,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _syncMediaSession();
 
     unawaited(_iniciarPlayer());
+    unawaited(WakelockPlus.enable());
     unawaited(_loadLiveEpg());
   }
 
@@ -344,6 +352,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (!mounted || streamId != _currentStreamId) return;
     setState(() => _liveEpgPrograms = programs);
+    if (_liveEpgPrograms.isNotEmpty) {
+      _mostrarEpgToast(_liveEpgPrograms.first);
+    }
+  }
+
+  void _mostrarEpgToast(EpgProgramItem? p) {
+    if (p == null) return;
+    _epgToastTimer?.cancel();
+    setState(() {
+      _epgToastProgram = p;
+      _showEpgToast = true;
+    });
+    _epgToastTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _showEpgToast = false);
+    });
   }
 
   Future<Map<String, EpgProgramItem?>> _buildEpgMapForPlaylist() async {
@@ -385,6 +408,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   bool _handleKey(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
+    _resetAutohideTimer();
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.mediaPlayPause) {
       unawaited(player.playOrPause());
@@ -414,14 +438,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!_controlsVisible) {
       setState(() => _controlsVisible = true);
     }
-    _resetAutohideTimer();
     return false;
   }
 
   void _resetAutohideTimer() {
     _autohideTimer?.cancel();
-    if (!TvDetector.isTv) return;
-    _autohideTimer = Timer(const Duration(seconds: 30), () {
+    final isWindows = defaultTargetPlatform == TargetPlatform.windows;
+    final duration = isWindows || TvDetector.isTv
+        ? const Duration(seconds: 30)
+        : const Duration(seconds: 5);
+    _autohideTimer = Timer(duration, () {
       if (mounted) setState(() => _controlsVisible = false);
     });
   }
@@ -514,6 +540,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _reconnectTimer?.cancel();
     _feedbackTimer?.cancel();
     _autohideTimer?.cancel();
+    _epgToastTimer?.cancel();
     MediaSessionBridge.clear();
     unawaited(
       audioHandler.stop().catchError((Object error, StackTrace stackTrace) {
@@ -521,6 +548,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         debugPrintStack(stackTrace: stackTrace);
       }),
     );
+    unawaited(WakelockPlus.disable());
     player.dispose();
     super.dispose();
   }
@@ -555,6 +583,62 @@ class _PlayerScreenState extends State<PlayerScreen> {
         widget.playlist != null) {
       unawaited(_showPlaylistBottomSheet());
     }
+  }
+
+  void _showSwitchTabSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF552700),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.live_tv, color: Colors.deepOrange),
+              title: const Text(
+                'Canais (Ao Vivo)',
+                style: TextStyle(color: Colors.white),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _irParaAba(0);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.movie, color: Colors.deepOrange),
+              title: const Text(
+                'Filmes',
+                style: TextStyle(color: Colors.white),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _irParaAba(1);
+              },
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.video_library, color: Colors.deepOrange),
+              title: const Text(
+                'Séries',
+                style: TextStyle(color: Colors.white),
+              ),
+              onTap: () {
+                Navigator.pop(ctx);
+                _irParaAba(2);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _irParaAba(int index) {
+    MainLayoutScreen.tabIndex.value = index;
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   Future<void> _showPlaylistBottomSheet() async {
@@ -690,10 +774,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
               if (!_controlsVisible) {
                 setState(() => _controlsVisible = true);
               }
-              _resetAutohideTimer();
-              return;
+            } else {
+              setState(() => _controlsVisible = !_controlsVisible);
             }
-            setState(() => _controlsVisible = !_controlsVisible);
+            _resetAutohideTimer();
           },
           onDoubleTapDown: (details) =>
               _doubleTapPosition = details.localPosition,
@@ -718,11 +802,69 @@ class _PlayerScreenState extends State<PlayerScreen> {
               if (_controlsVisible) ...[
                 PlayerTopBar(
                   title: titulo,
-                  onBack: () => Navigator.pop(context),
-                  onChannelsTap: TvDetector.isTv && widget.isLive
-                      ? _showPlaylistBottomSheet
-                      : null,
+                  onSwitchTabTap: _showSwitchTabSheet,
+                  onBack: () => Navigator.of(context).pop(),
+                  onChannelsTap:
+                      widget.isLive ? _showPlaylistBottomSheet : null,
                 ),
+                if (_showEpgToast && _epgToastProgram != null)
+                  Positioned(
+                    top: 80,
+                    left: 20,
+                    right: 20,
+                    child: AnimatedOpacity(
+                      opacity: _showEpgToast ? 1 : 0,
+                      duration: const Duration(milliseconds: 300),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.75),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: Colors.deepOrange.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.live_tv,
+                              color: Colors.deepOrange,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _epgToastProgram!.title,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    '${_epgToastProgram!.startFormatted} – ${_epgToastProgram!.stop.hour.toString().padLeft(2, '0')}:${_epgToastProgram!.stop.minute.toString().padLeft(2, '0')}',
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 PlayerControls(
                   isLive: widget.isLive,
                   livePrograms: widget.isLive ? _liveEpgPrograms : const [],

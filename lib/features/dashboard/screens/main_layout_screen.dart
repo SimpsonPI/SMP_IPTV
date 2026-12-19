@@ -11,6 +11,8 @@ import 'package:iptv_player/core/utils/tv_detector.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
 
 class MainLayoutScreen extends StatefulWidget {
+  static final ValueNotifier<int> tabIndex = ValueNotifier<int>(0);
+
   final String server;
   final String username;
   final String password;
@@ -25,7 +27,27 @@ class MainLayoutScreen extends StatefulWidget {
 }
 
 class _MainLayoutScreenState extends State<MainLayoutScreen> {
-  int _currentIndex = 0;
+  int _currentIndex = MainLayoutScreen.tabIndex.value;
+
+  @override
+  void initState() {
+    super.initState();
+    MainLayoutScreen.tabIndex.addListener(_onExternalTabChange);
+  }
+
+  @override
+  void dispose() {
+    MainLayoutScreen.tabIndex.removeListener(_onExternalTabChange);
+    super.dispose();
+  }
+
+  void _onExternalTabChange() {
+    if (!mounted) return;
+    final idx = MainLayoutScreen.tabIndex.value;
+    if (idx >= 0 && idx < 6 && idx != _currentIndex) {
+      setState(() => _currentIndex = idx);
+    }
+  }
 
   Widget _buildTvSidebar() {
     const items = <({IconData icon, String label})>[
@@ -50,7 +72,10 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: TvFocusable(
-                onTap: () => setState(() => _currentIndex = index),
+                onTap: () {
+                  setState(() => _currentIndex = index);
+                  MainLayoutScreen.tabIndex.value = index;
+                },
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   decoration: BoxDecoration(
@@ -171,6 +196,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                   setState(() {
                     _currentIndex = index;
                   });
+                  MainLayoutScreen.tabIndex.value = index;
                 },
                 items: const [
                   BottomNavigationBarItem(

@@ -1,10 +1,13 @@
-﻿import 'package:iptv_player/core/utils/adult_filter.dart';
+import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/football/data/channel_ranker.dart';
+import 'package:iptv_player/features/football/data/channel_matcher.dart';
+import 'package:iptv_player/features/football/data/league_channel_table.dart';
 import 'package:iptv_player/features/football/data/bzzoiro_service.dart';
 import 'package:iptv_player/features/football/data/espn_service.dart';
 import 'package:iptv_player/features/football/data/football_models.dart';
 import 'package:iptv_player/features/football/data/match_detector.dart';
+import 'package:flutter/foundation.dart' show debugPrint, debugPrintStack;
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,52 +40,96 @@ class FootballRepository {
     final password = prefs.getString('password') ?? '';
     if (server.endsWith('/')) server = server.substring(0, server.length - 1);
 
-    await _epgRepo.loadEpg(forceRefresh: false);
-    final espnMatches = await EspnService.fetchTodayMatches();
-    final bzzoiroList = await BzzoiroService.fetchBrazilBroadcasts();
-
-    final catRes = await http.get(
-      Uri.parse('$server/player_api.php?username=$username&password=$password&action=get_live_categories'),
-      headers: headers,
-    );
-    final cats = json.decode(catRes.body) as List;
     final Map<String, String> catMap = {};
-    for (var c in cats) {
-      catMap[c['category_id'].toString()] = c['category_name'].toString();
+    try {
+      final catRes = await http.get(
+        Uri.parse(
+          '$server/player_api.php?username=$username&password=$password&action=get_live_categories',
+        ),
+        headers: headers,
+      );
+      if (catRes.statusCode == 200) {
+        final cats = json.decode(catRes.body);
+        if (cats is List) {
+          for (final category in cats.whereType<Map>()) {
+            catMap[category['category_id'].toString()] =
+                category['category_name'].toString();
+          }
+        } else {
+          debugPrint('FootballRepository: invalid live categories response');
+        }
+      } else {
+        debugPrint(
+          'FootballRepository: live categories returned ${catRes.statusCode}',
+        );
+      }
+    } catch (error, stackTrace) {
+      _logSourceFailure('Live categories', error, stackTrace);
     }
 
-    final chRes = await http.get(
-      Uri.parse('$server/player_api.php?username=$username&password=$password&action=get_live_streams'),
-      headers: headers,
-    );
-    final channels = json.decode(chRes.body) as List;
-    final channelsByNormalizedName = <String, Map<String, dynamic>>{};
+    var iptvChannels = <Map<String, dynamic>>[];
+    try {
+      final channelsResponse = await http.get(
+        Uri.parse(
+          '$server/player_api.php?username=$username&password=$password&action=get_live_streams',
+        ),
+        headers: headers,
+      );
+      if (channelsResponse.statusCode == 200) {
+        final data = json.decode(channelsResponse.body);
+        if (data is List) {
+          iptvChannels = data
+              .whereType<Map>()
+              .map((channel) => Map<String, dynamic>.from(channel))
+              .toList();
+        } else {
+          debugPrint('FootballRepository: invalid live streams response');
+        }
+      } else {
+        debugPrint(
+          'FootballRepository: live streams returned ${channelsResponse.statusCode}',
+        );
+      }
+    } catch (error, stackTrace) {
+      _logSourceFailure('Live streams', error, stackTrace);
+    }
+
+    try {
+      await _epgRepo.loadEpg(forceRefresh: false);
+    } catch (error, stackTrace) {
+      _logSourceFailure('EPG', error, stackTrace);
+    }
+
+    var espnMatches = <EspnMatch>[];
+    try {
+      espnMatches = await EspnService.fetchTodayMatches();
+    } catch (error, stackTrace) {
+      _logSourceFailure('ESPN', error, stackTrace);
+    }
+
+    var bzzoiroList = <BzzoiroBroadcast>[];
+    try {
+      bzzoiroList = await BzzoiroService.fetchBrazilBroadcasts();
+    } catch (error, stackTrace) {
+      _logSourceFailure('Bzzoiro', error, stackTrace);
+    }
 
     // Index EPG: lista de jogos detectados no EPG com seus canais
     final List<_EpgMatch> epgMatches = [];
     final Map<String, _EpgMatch> epgByCleanTitle = {};
     final now = DateTime.now().toLocal();
 
-    for (final ch in channels) {
+    final footballIptvChannels = <Map<String, dynamic>>[];
+    for (final ch in iptvChannels) {
       final channelName = ch['name']?.toString() ?? '';
       final categoryId = ch['category_id']?.toString() ?? '';
       final categoryName = catMap[categoryId] ?? '';
       if (ch['is_adult']?.toString() == '1' ||
           AdultFilter.isAdult(channelName) ||
           AdultFilter.isAdult(categoryName)) continue;
+      footballIptvChannels.add(ch);
 
-      final channelNameKey = _channelNameKey(channelName);
-      if (channelNameKey.isNotEmpty) {
-        channelsByNormalizedName.putIfAbsent(
-          channelNameKey,
-          () => Map<String, dynamic>.from(ch),
-        );
-      }
-
-      final programs = _epgRepo.getProgramsForChannel(
-        epgChannelId: ch['epg_channel_id']?.toString(),
-        channelName: channelName,
-      );
+      final programs = _getProgramsForChannel(ch, channelName);
 
       for (final program in programs) {
         final programStart = program.start.toLocal();
@@ -100,7 +147,8 @@ class FootballRepository {
 
         if (epgByCleanTitle.containsKey(clean)) {
           final existing = epgByCleanTitle[clean]!;
-          if (!existing.channels.any((c) => c['stream_id'].toString() == ch['stream_id'].toString())) {
+          if (!existing.channels.any(
+              (c) => c['stream_id'].toString() == ch['stream_id'].toString())) {
             existing.channels.add(ch);
           }
         } else {
@@ -141,28 +189,39 @@ class FootballRepository {
         usedEpgTitles.add(m.cleanTitle);
       }
 
-      final bzzoiroMatch = _bzzoiroChannelsForMatch(
-        match: espn,
-        matchDate: espnStartLocal,
-        broadcasts: bzzoiroList,
-        channelsByNormalizedName: channelsByNormalizedName,
-      );
-      final epgChannels = matchedEpg.expand((match) => match.channels).toList();
-      final foundChannels = _deduplicateChannelsByName(
-        bzzoiroMatch.channels.isNotEmpty
-            ? bzzoiroMatch.channels
-            : epgChannels,
+      final candidates = <String>[
+        ..._bzzoiroChannelNamesForMatch(
+          homeTeam: espn.homeTeam,
+          awayTeam: espn.awayTeam,
+          matchDate: espnStartLocal,
+          broadcasts: bzzoiroList,
+        ),
+        ...matchedEpg.expand(
+          (match) => match.channels.map(
+            (channel) => channel['name']?.toString() ?? '',
+          ),
+        ),
+        ...LeagueChannelTable.fallbackFor(
+          league: espn.league,
+          homeTeam: espn.homeTeam,
+          awayTeam: espn.awayTeam,
+        ),
+      ];
+      final channelMatch = ChannelMatcher.match(
+        iptvChannels: footballIptvChannels,
+        candidates: candidates,
       );
 
       final isLive = espn.status == 'in';
-      final scoreText = isLive && espn.homeScore != null && espn.awayScore != null
-          ? '${espn.homeScore} - ${espn.awayScore}'
-          : null;
+      final scoreText =
+          isLive && espn.homeScore != null && espn.awayScore != null
+              ? '${espn.homeScore} - ${espn.awayScore}'
+              : null;
 
       result[espnTitle] = FootballMatch(
         title: espnTitle,
         time: _formatTime(espnStartLocal),
-        channels: foundChannels,
+        channels: channelMatch.matched,
         groupName: espn.league,
         isLive: isLive,
         score: scoreText,
@@ -170,7 +229,7 @@ class FootballRepository {
         awayTeam: espn.awayTeam,
         homeLogo: espn.homeLogo,
         awayLogo: espn.awayLogo,
-        broadcasterNames: bzzoiroMatch.broadcasterNames,
+        broadcasterNames: channelMatch.unmatched,
       );
     }
 
@@ -178,16 +237,35 @@ class FootballRepository {
     for (final e in epgMatches) {
       if (usedEpgTitles.contains(e.cleanTitle)) continue;
       if (result.containsKey(e.cleanTitle)) continue;
+      final candidates = <String>[
+        ...e.channels.map((channel) => channel['name']?.toString() ?? ''),
+        ..._bzzoiroChannelNamesForMatch(
+          homeTeam: e.homeTeam,
+          awayTeam: e.awayTeam,
+          matchDate: e.startTime,
+          broadcasts: bzzoiroList,
+        ),
+        ...LeagueChannelTable.fallbackFor(
+          league: '',
+          homeTeam: e.homeTeam,
+          awayTeam: e.awayTeam,
+        ),
+      ];
+      final channelMatch = ChannelMatcher.match(
+        iptvChannels: footballIptvChannels,
+        candidates: candidates,
+      );
       result[e.cleanTitle] = FootballMatch(
         title: e.cleanTitle,
         time: _formatTime(e.channels.isEmpty ? DateTime.now() : DateTime.now()),
-        channels: e.channels,
+        channels: channelMatch.matched,
         groupName: 'OUTROS JOGOS',
         isLive: true,
         homeTeam: e.homeTeam,
         awayTeam: e.awayTeam,
         homeLogo: null,
         awayLogo: null,
+        broadcasterNames: channelMatch.unmatched,
       );
     }
 
@@ -209,75 +287,57 @@ class FootballRepository {
     return grouped;
   }
 
-  ({
-    List<Map<String, dynamic>> channels,
-    List<String> broadcasterNames,
-  }) _bzzoiroChannelsForMatch({
-    required EspnMatch match,
+  List<EpgProgramItem> _getProgramsForChannel(
+    Map<String, dynamic> channel,
+    String channelName,
+  ) {
+    try {
+      return _epgRepo.getProgramsForChannel(
+        epgChannelId: channel['epg_channel_id']?.toString(),
+        channelName: channelName,
+      );
+    } catch (error, stackTrace) {
+      _logSourceFailure('EPG channel lookup', error, stackTrace);
+      return [];
+    }
+  }
+
+  List<String> _bzzoiroChannelNamesForMatch({
+    required String homeTeam,
+    required String awayTeam,
     required DateTime matchDate,
     required List<BzzoiroBroadcast> broadcasts,
-    required Map<String, Map<String, dynamic>> channelsByNormalizedName,
   }) {
     final namesByKey = <String, String>{};
 
     for (final broadcast in broadcasts) {
       if (!_sameLocalDay(broadcast.eventDate, matchDate) ||
           !_teamPairsMatch(
-            match.homeTeam,
-            match.awayTeam,
+            homeTeam,
+            awayTeam,
             broadcast.homeTeam,
             broadcast.awayTeam,
           )) {
         continue;
       }
 
-      final channelNameKey = _channelNameKey(broadcast.channelName);
+      final channelName = broadcast.channelName.trim();
+      final channelNameKey = _normalize(channelName).replaceAll(' ', '');
       if (channelNameKey.isEmpty) continue;
-      namesByKey.putIfAbsent(channelNameKey, () => broadcast.channelName);
+      namesByKey.putIfAbsent(channelNameKey, () => channelName);
     }
 
-    final channels = <String, Map<String, dynamic>>{};
-    final broadcasterNames = <String>[];
-    for (final entry in namesByKey.entries) {
-      final channel = channelsByNormalizedName[entry.key];
-      if (channel == null) {
-        broadcasterNames.add(entry.value);
-        continue;
-      }
-
-      channels.putIfAbsent(
-        entry.key,
-        () => Map<String, dynamic>.from(channel)..['source'] = 'bzzoiro',
-      );
-    }
-
-    return (
-      channels: channels.values.toList(),
-      broadcasterNames: broadcasterNames,
-    );
+    return namesByKey.values.toList();
   }
 
-  List<Map<String, dynamic>> _deduplicateChannelsByName(
-    List<Map<String, dynamic>> channels,
+  void _logSourceFailure(
+    String source,
+    Object error,
+    StackTrace stackTrace,
   ) {
-    final uniqueChannels = <String, Map<String, dynamic>>{};
-    final unnamedChannels = <Map<String, dynamic>>[];
-
-    for (final channel in channels) {
-      final channelNameKey = _channelNameKey(
-        channel['name']?.toString() ?? '',
-      );
-      if (channelNameKey.isEmpty) {
-        unnamedChannels.add(channel);
-      } else {
-        uniqueChannels.putIfAbsent(channelNameKey, () => channel);
-      }
-    }
-
-    return [...uniqueChannels.values, ...unnamedChannels];
+    debugPrint('FootballRepository: $source failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
   }
-
-  String _channelNameKey(String name) => _normalize(name).replaceAll(' ', '');
 
   String _normalize(String text) {
     var str = text.toLowerCase();
@@ -320,7 +380,7 @@ class FootballRepository {
 
   bool _teamPairsMatch(String h1, String a1, String h2, String a2) {
     return (_teamNamesMatch(h1, h2) && _teamNamesMatch(a1, a2)) ||
-           (_teamNamesMatch(h1, a2) && _teamNamesMatch(a1, h2));
+        (_teamNamesMatch(h1, a2) && _teamNamesMatch(a1, h2));
   }
 
   bool _sameLocalDay(DateTime first, DateTime second) {

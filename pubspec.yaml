@@ -27,6 +27,7 @@ dependencies:
   device_info_plus: ^12.4.0
   dpad: ^3.3.0
   audio_service: ^0.18.19
+  wakelock_plus: ^1.4.0
 
 dev_dependencies:
   flutter_test:

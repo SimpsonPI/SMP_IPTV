@@ -556,19 +556,18 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
                     ),
                   );
                 }),
-                ...m.broadcasterNames.map(
-                  (name) => Padding(
+                if (m.broadcasterNames.isNotEmpty)
+                  Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     child: Text(
-                      'Transmissão: $name',
+                      'Transmissão oficial: ${m.broadcasterNames.join(', ')}',
                       style: const TextStyle(
                         color: Color(0xFFB9A995),
                         fontSize: 12,
                       ),
                     ),
                   ),
-                ),
               ],
             ),
         ],

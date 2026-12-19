@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:iptv_player/core/utils/adult_filter.dart';
+import 'package:iptv_player/core/utils/tv_detector.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
@@ -184,7 +185,9 @@ class _EpgScreenState extends State<EpgScreen> {
   Future<void> _initData() async {
     setState(() => loading = true);
 
-    await _epgXmlRepo.loadEpg(forceRefresh: false);
+    if (!TvDetector.isTv) {
+      await _epgXmlRepo.loadEpg(forceRefresh: false);
+    }
 
     final catRes = await http.get(Uri.parse(
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_categories'));

@@ -47,7 +47,22 @@ void main() {
     );
 
     expect(find.text('Current'), findsNWidgets(2));
+    expect(find.text('AGORA'), findsOneWidget);
+    expect(find.text('A SEGUIR'), findsOneWidget);
+    expect(find.text('MAIS TARDE'), findsOneWidget);
+    expect(find.textContaining('min restantes'), findsOneWidget);
+    expect(find.textContaining('em '), findsOneWidget);
     expect(find.byType(ListView), findsOneWidget);
+    expect(
+      tester
+          .widget<SizedBox>(
+            find.byWidgetPredicate(
+              (widget) => widget is SizedBox && widget.height == 88,
+            ),
+          )
+          .height,
+      88,
+    );
 
     final progress = tester.widget<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),

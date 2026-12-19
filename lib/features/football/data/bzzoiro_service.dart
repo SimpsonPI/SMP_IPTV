@@ -29,12 +29,21 @@ class BzzoiroService {
     final baseUrl = Uri.parse(
       'https://sports.bzzoiro.com/api/v2/broadcasts/',
     );
-    var requestUrl = baseUrl.replace(queryParameters: {'limit': '200'});
+    const pageSize = 200;
+    const maxItems = 500;
     var offset = 0;
+    var fetchedItems = 0;
     final list = <BzzoiroBroadcast>[];
     final now = DateTime.now();
 
-    while (true) {
+    while (fetchedItems < maxItems) {
+      final requestUrl = baseUrl.replace(
+        queryParameters: {
+          'country_code': 'BR',
+          'limit': '$pageSize',
+          'offset': '$offset',
+        },
+      );
       final res = await http.get(
         requestUrl,
         headers: {'Authorization': 'Token $apiKey'},
@@ -45,10 +54,11 @@ class BzzoiroService {
       final results = data['results'] as List? ?? [];
       if (results.isEmpty) break;
 
-      var foundBrazil = false;
-      for (final r in results) {
+      final count = int.tryParse(data['count']?.toString() ?? '') ??
+          offset + results.length;
+      final remainingItems = maxItems - fetchedItems;
+      for (final r in results.take(remainingItems)) {
         if (r['country_code']?.toString() != 'BR') continue;
-        foundBrazil = true;
 
         final dt = DateTime.tryParse(
           r['event_date']?.toString() ?? '',
@@ -72,24 +82,11 @@ class BzzoiroService {
         );
       }
 
-      if (foundBrazil) break;
-
-      final next = data['next']?.toString();
-      if (next != null && next.isNotEmpty) {
-        final nextUrl = baseUrl.resolve(next);
-        if (nextUrl.origin != baseUrl.origin ||
-            nextUrl.path != baseUrl.path ||
-            nextUrl == requestUrl) {
-          break;
-        }
-        requestUrl = nextUrl;
-      } else {
-        if (results.length < 200) break;
-        offset += 200;
-        requestUrl = baseUrl.replace(
-          queryParameters: {'limit': '200', 'offset': '$offset'},
-        );
-      }
+      final processedItems =
+          results.length < remainingItems ? results.length : remainingItems;
+      fetchedItems += processedItems;
+      offset += results.length;
+      if (fetchedItems >= maxItems || offset >= count) break;
     }
 
     return list;

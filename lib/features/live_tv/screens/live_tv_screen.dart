@@ -8,10 +8,12 @@ import 'dart:convert';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/storage/parental_control_service.dart';
 import 'package:iptv_player/core/storage/favorites_service.dart';
+import 'package:iptv_player/core/storage/channel_resolution_service.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/epg/data/epg_short_service.dart';
 import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
+import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 import 'package:iptv_player/core/widgets/overscan_padding.dart';
 import 'package:iptv_player/core/utils/tv_detector.dart';
 
@@ -36,8 +38,11 @@ class LiveTvScreen extends StatefulWidget {
 class _LiveTvScreenState extends State<LiveTvScreen> {
   List<dynamic> categories = [];
   List<dynamic> channels = [];
-  List<dynamic> filteredChannels = [];
+  List<ChannelGroup> _groups = [];
+  List<ChannelGroup> _filteredGroups = [];
   List<String> favoriteIds = [];
+  Map<String, String> _resolutionChoices = {};
+  final Set<String> _notifiedUnavailableChoices = {};
 
   String selectedCategoryId = 'all';
   bool loadingCategories = true;
@@ -69,7 +74,11 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   Future<void> _loadFavorites() async {
     final favs = await FavoritesService.getFavorites('live');
-    if (mounted) setState(() => favoriteIds = favs);
+    if (!mounted) return;
+    setState(() => favoriteIds = favs);
+    if (selectedCategoryId == 'favorites') {
+      await _selectCategory('favorites');
+    }
   }
 
   Future<void> _loadCategories() async {
@@ -167,12 +176,17 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
           .toString()
           .toLowerCase()
           .compareTo(b['name'].toString().toLowerCase()));
-      if (!mounted) return;
+      final resolutionChoices = await ChannelResolutionService.loadChoices();
+      final groups = ChannelGrouper.group(channelsWithEpg, resolutionChoices);
+      if (!mounted || selectedCategoryId != catId) return;
       setState(() {
         channels = channelsWithEpg;
-        filteredChannels = channelsWithEpg;
+        _resolutionChoices = resolutionChoices;
+        _groups = groups;
+        _filteredGroups = groups;
         loadingChannels = false;
       });
+      _notifyUnavailableChoices(groups, resolutionChoices);
     }
   }
 
@@ -225,16 +239,29 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
               now,
             ))
         .toList();
-    final query = _searchController.text.trim().toLowerCase();
+    final groups = ChannelGrouper.group(updatedChannels, _resolutionChoices);
+    final filteredGroups = _filterGroups(groups, _searchController.text);
     setState(() {
       channels = updatedChannels;
-      filteredChannels = query.isEmpty
-          ? updatedChannels
-          : updatedChannels
-              .where((channel) =>
-                  channel['name'].toString().toLowerCase().contains(query))
-              .toList();
+      _groups = groups;
+      _filteredGroups = filteredGroups;
     });
+  }
+
+  List<ChannelGroup> _filterGroups(
+    List<ChannelGroup> groups,
+    String query,
+  ) {
+    final normalizedQuery = query.trim().toLowerCase();
+    if (normalizedQuery.isEmpty) return groups;
+    return groups.where((group) {
+      return group.displayName.toLowerCase().contains(normalizedQuery) ||
+          group.versions.any(
+            (version) => (version['name']?.toString() ?? '')
+                .toLowerCase()
+                .contains(normalizedQuery),
+          );
+    }).toList();
   }
 
   Future<bool> _pedirPin() async {
@@ -288,43 +315,94 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     return allowed ?? false;
   }
 
-  Future<void> _selectChannel(Map<String, dynamic> channel, int index) async {
+  Map<String, dynamic> _playlistChannel(ChannelGroup group) {
+    final selected = group.selectedVersion;
+    final raw = Map<String, dynamic>.from(selected['raw'] as Map);
+    return {
+      ...raw,
+      'stream_id': group.selectedStreamId,
+      'name': group.displayName,
+      'stream_icon': group.icon ?? raw['stream_icon'],
+    };
+  }
+
+  void _selectChannel(ChannelGroup group, int index) {
+    final playlist = _filteredGroups.map(_playlistChannel).toList();
     Navigator.push(
         context,
         MaterialPageRoute(
             builder: (_) => PlayerScreen(
-                  channelName: channel['name'] ?? '',
+                  channelName: group.displayName,
                   server: widget.server,
                   username: widget.username,
                   password: widget.password,
-                  streamId: channel['stream_id'].toString(),
+                  streamId: group.selectedStreamId,
                   isLive: true,
-                  playlist: filteredChannels,
+                  playlist: playlist,
                   initialIndex: index,
                 )));
   }
 
   void _filterChannels(String query) {
+    setState(() => _filteredGroups = _filterGroups(_groups, query));
+  }
+
+  Future<void> _onResolutionChanged(
+    ChannelGroup group,
+    String streamId,
+  ) async {
+    await ChannelResolutionService.saveChoice(group.baseKey, streamId);
+    if (!mounted) return;
+
+    final index = _groups.indexWhere((item) => item.baseKey == group.baseKey);
     setState(() {
-      filteredChannels = query.isEmpty
-          ? channels
-          : channels
-              .where((c) => c['name']
-                  .toString()
-                  .toLowerCase()
-                  .contains(query.toLowerCase()))
-              .toList();
+      _resolutionChoices[group.baseKey] = streamId;
+      if (index >= 0) _groups[index].selectedStreamId = streamId;
     });
+
+    final selectedName = group.selectedVersion['name']?.toString() ?? '';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Resolução alterada para $selectedName')),
+    );
+  }
+
+  void _notifyUnavailableChoices(
+    List<ChannelGroup> groups,
+    Map<String, String> savedChoices,
+  ) {
+    for (final group in groups) {
+      final savedStreamId = savedChoices[group.baseKey];
+      if (savedStreamId == null ||
+          group.versions.any(
+            (version) => version['stream_id'] == savedStreamId,
+          )) {
+        continue;
+      }
+
+      final noticeKey = '${group.baseKey}:$savedStreamId';
+      if (!_notifiedUnavailableChoices.add(noticeKey)) continue;
+
+      final selectedName = group.selectedVersion['name']?.toString() ?? '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Versão escolhida indisponível para ${group.displayName}; '
+            'usando $selectedName',
+          ),
+        ),
+      );
+    }
   }
 
   Widget _buildChannelList() {
     return ChannelList(
-      channels: filteredChannels.cast<Map<String, dynamic>>(),
+      channels: _filteredGroups,
       favoriteIds: favoriteIds,
       loading: loadingChannels,
       searchController: _searchController,
       onFilterChanged: _filterChannels,
       onChannelTap: _selectChannel,
+      onResolutionChanged: _onResolutionChanged,
       onToggleFavorite: (streamId) async {
         await FavoritesService.toggleFavorite('live', streamId);
         await _loadFavorites();
