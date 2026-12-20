@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/epg/data/epg_short_service.dart';
@@ -903,7 +903,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
                 if (_showEpgToast && _epgToastProgram != null)
                   Positioned(
-                    top: 80,
+                    top: MediaQuery.of(context).padding.top +
+                        70, // statusbar + margem da top bar
                     left: 20,
                     right: 20,
                     child: AnimatedOpacity(

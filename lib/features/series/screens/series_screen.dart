@@ -49,7 +49,11 @@ class _SeriesScreenState extends State<SeriesScreen> {
   static const Color secondaryText = Color(0xFFB9A995);
   static const Color disabledText = Color(0xFF7C6E61);
   static const Color border = Color(0xFF2A211C);
-  final Map<String, String> headers = {'User-Agent': 'Mozilla/5.0'};
+  Map<String, String> get headers => {
+        'User-Agent': 'Mozilla/5.0',
+        'Referer': widget.server,
+        'Origin': widget.server,
+      };
   @override
   void initState() {
     super.initState();
@@ -280,6 +284,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
 
     final isFav = favoriteIds.contains(s['series_id'].toString());
     final isMobile = MediaQuery.sizeOf(context).width < 700;
+    var plotExpanded = false;
     void openEpisodes() => _mostrarEpisodios(context, episodes);
     Future<void> toggleSeriesFavorite() async {
       await _toggleFavorite(s['series_id'].toString());
@@ -388,12 +393,44 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis),
                                           const SizedBox(height: 12),
-                                          Text(plot,
-                                              maxLines: isMobile ? 2 : 3,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                  color: secondaryText,
-                                                  fontSize: 14)),
+                                          StatefulBuilder(
+                                            builder: (context, setPlotState) {
+                                              return GestureDetector(
+                                                onTap: () => setPlotState(() =>
+                                                    plotExpanded =
+                                                        !plotExpanded),
+                                                child: RichText(
+                                                  maxLines: plotExpanded
+                                                      ? null
+                                                      : (isMobile ? 2 : 3),
+                                                  overflow: plotExpanded
+                                                      ? TextOverflow.visible
+                                                      : TextOverflow.ellipsis,
+                                                  text: TextSpan(
+                                                    style: const TextStyle(
+                                                        color: Colors.grey,
+                                                        fontSize: 14),
+                                                    children: [
+                                                      TextSpan(text: plot),
+                                                      if (plot.length > 120)
+                                                        TextSpan(
+                                                          text: plotExpanded
+                                                              ? '  (menos)'
+                                                              : '  (mais...)',
+                                                          style:
+                                                              const TextStyle(
+                                                            color: Colors
+                                                                .deepOrange,
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
                                           const SizedBox(height: 20),
                                           Wrap(
                                               spacing: 8,
