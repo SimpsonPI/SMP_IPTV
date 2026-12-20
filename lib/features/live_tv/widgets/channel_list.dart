@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:iptv_player/core/widgets/tv_focusable.dart';
 import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
+import 'package:iptv_player/features/live_tv/widgets/channel_card.dart';
 
 class ChannelList extends StatelessWidget {
   final List<ChannelGroup> channels;
@@ -69,188 +69,64 @@ class ChannelList extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(8.0),
-          child: TextField(
-            controller: searchController,
-            onChanged: onFilterChanged,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              hintText: 'Pesquisar canal...',
-              hintStyle: const TextStyle(color: Color(0xFF7C6E61)),
-              prefixIcon: const Icon(Icons.search, color: Color(0xFFB9A995)),
-              filled: true,
-              fillColor: const Color(0xFF211A15),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide.none,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF211A15),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF2A211C), width: 1),
+            ),
+            child: TextField(
+              controller: searchController,
+              onChanged: onFilterChanged,
+              style: const TextStyle(color: Color(0xFFF5F1EA), fontSize: 14),
+              decoration: const InputDecoration(
+                hintText: 'Pesquisar canal...',
+                hintStyle: TextStyle(color: Color(0xFF7C6E61)),
+                prefixIcon: Icon(Icons.search, color: Color(0xFFFF8A00)),
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(vertical: 14),
               ),
-              contentPadding: const EdgeInsets.symmetric(vertical: 0),
             ),
           ),
         ),
         Expanded(
           child: loading
               ? const Center(
-                  child: CircularProgressIndicator(color: Color(0xFFFF6D1A)))
-              : ListView.builder(
-                  itemCount: channels.length,
-                  itemBuilder: (ctx, i) {
-                    final group = channels[i];
-                    final selected = group.selectedVersion;
-                    final streamId = group.selectedStreamId;
-                    final selectedRaw = Map<String, dynamic>.from(
-                      selected['raw'] as Map,
-                    );
-                    final isFavorite = favoriteIds.contains(streamId);
-                    final epgTitle = selectedRaw['epg_title']?.toString() ?? '';
-                    final epgStart = selectedRaw['epg_start']?.toString() ?? '';
-                    final epgEnd = selectedRaw['epg_end']?.toString() ?? '';
-                    final epgProgress =
-                        (selectedRaw['epg_progress'] as num?)?.toDouble() ??
-                            0.0;
-                    final hasEpg = epgTitle.trim().isNotEmpty;
-                    void selectChannel() => onChannelTap(group, i);
-                    void toggleFavorite() => onToggleFavorite(streamId);
-
-                    return TvFocusable(
-                      onTap: selectChannel,
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        leading: SizedBox(
-                          width: 45,
-                          height: 45,
-                          child: group.icon == null || group.icon!.isEmpty
-                              ? const Icon(
-                                  Icons.tv,
-                                  color: Color(0xFF7C6E61),
-                                )
-                              : Image.network(
-                                  group.icon!,
-                                  cacheWidth:
-                                      MediaQuery.sizeOf(context).width < 700
-                                          ? 80
-                                          : 120,
-                                  fit: BoxFit.contain,
-                                  loadingBuilder: (ctx, child, progress) =>
-                                      progress == null
-                                          ? child
-                                          : const Icon(
-                                              Icons.tv,
-                                              color: Colors.grey,
-                                            ),
-                                  errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.tv,
-                                    color: Color(0xFF7C6E61),
-                                  ),
-                                ),
-                        ),
-                        title: Text(
-                          group.displayName,
-                          style: const TextStyle(
-                            color: Color(0xFFF5F1EA),
-                            fontSize: 14,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (hasEpg) ...[
-                              Text(
-                                epgTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFFB9A995),
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              LinearProgressIndicator(
-                                value: epgProgress.clamp(0.0, 1.0).toDouble(),
-                                color: const Color(0xFFFF6D1A),
-                                backgroundColor: const Color(0xFF2A211C),
-                                minHeight: 3,
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '$epgStart - $epgEnd',
-                                style: const TextStyle(
-                                  color: Color(0xFF7C6E61),
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ],
-                            Text(
-                              selected['name']?.toString() ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF7C6E61),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TvFocusable(
-                              onTap: () {
-                                if (group.versions.length > 1) {
-                                  _showVersions(context, group);
-                                }
-                              },
-                              child: IconButton(
-                                tooltip: 'Escolher resolução',
-                                icon: const Icon(
-                                  Icons.hd_outlined,
-                                  color: Color(0xFFB9A995),
-                                ),
-                                onPressed: group.versions.length > 1
-                                    ? () => _showVersions(context, group)
-                                    : null,
-                              ),
-                            ),
-                            TvFocusable(
-                              onTap: toggleFavorite,
-                              child: IconButton(
-                                tooltip: isFavorite
-                                    ? 'Remover dos favoritos'
-                                    : 'Adicionar aos favoritos',
-                                icon: Icon(
-                                  isFavorite ? Icons.star : Icons.star_border,
-                                  color: isFavorite
-                                      ? const Color(0xFFFF8A00)
-                                      : const Color(0xFF7C6E61),
-                                  size: 22,
-                                ),
-                                onPressed: toggleFavorite,
-                              ),
-                            ),
-                            TvFocusable(
-                              onTap: selectChannel,
-                              child: IconButton(
-                                tooltip: 'Reproduzir',
-                                icon: const Icon(
-                                  Icons.play_arrow,
-                                  color: Color(0xFFFF6D1A),
-                                ),
-                                onPressed: selectChannel,
-                              ),
-                            ),
-                          ],
-                        ),
-                        onTap: selectChannel,
+                  child: CircularProgressIndicator(color: Color(0xFFFF6D1A)),
+                )
+              : channels.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Nenhum canal encontrado',
+                        style: TextStyle(color: Color(0xFFB9A995)),
                       ),
-                    );
-                  },
-                ),
+                    )
+                  : GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 0.95,
+                      ),
+                      itemCount: channels.length,
+                      itemBuilder: (ctx, i) {
+                        final group = channels[i];
+                        final streamId = group.selectedStreamId;
+                        final isFavorite = favoriteIds.contains(streamId);
+                        return ChannelCard(
+                          group: group,
+                          isFavorite: isFavorite,
+                          onTap: () => onChannelTap(group, i),
+                          onToggleFavorite: () => onToggleFavorite(streamId),
+                          onShowVersions: group.versions.length > 1
+                              ? () => _showVersions(context, group)
+                              : null,
+                        );
+                      },
+                    ),
         ),
       ],
     );
