@@ -5,6 +5,7 @@ import 'package:iptv_player/features/series/screens/series_screen.dart';
 import 'package:iptv_player/features/epg/screens/epg_screen.dart';
 import 'package:iptv_player/features/settings/screens/settings_screen.dart';
 import 'package:iptv_player/features/football/screens/football_today_screen.dart';
+import 'package:iptv_player/features/home/screens/home_screen.dart';
 import 'package:iptv_player/features/ai/ai_assistant_screen.dart';
 import 'package:iptv_player/core/widgets/overscan_padding.dart';
 import 'package:iptv_player/core/utils/tv_detector.dart';
@@ -44,13 +45,14 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
   void _onExternalTabChange() {
     if (!mounted) return;
     final idx = MainLayoutScreen.tabIndex.value;
-    if (idx >= 0 && idx < 6 && idx != _currentIndex) {
+    if (idx >= 0 && idx < 7 && idx != _currentIndex) {
       setState(() => _currentIndex = idx);
     }
   }
 
   Widget _buildTvSidebar() {
     const items = <({IconData icon, String label})>[
+      (icon: Icons.home, label: 'Início'),
       (icon: Icons.live_tv, label: 'Ao Vivo'),
       (icon: Icons.movie, label: 'Filmes'),
       (icon: Icons.video_library, label: 'Séries'),
@@ -124,6 +126,10 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       child: IndexedStack(
         index: _currentIndex,
         children: [
+          HomeScreen(
+              server: widget.server,
+              username: widget.username,
+              password: widget.password),
           LiveTvScreen(
               server: widget.server,
               username: widget.username,
@@ -199,6 +205,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                   MainLayoutScreen.tabIndex.value = index;
                 },
                 items: const [
+                  BottomNavigationBarItem(
+                      icon: Icon(Icons.home), label: 'Início'),
                   BottomNavigationBarItem(
                       icon: Icon(Icons.live_tv), label: 'Ao Vivo'),
                   BottomNavigationBarItem(
