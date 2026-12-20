@@ -320,9 +320,11 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     final raw = Map<String, dynamic>.from(selected['raw'] as Map);
     return {
       ...raw,
+      'baseKey': group.baseKey,
       'stream_id': group.selectedStreamId,
       'name': group.displayName,
       'stream_icon': group.icon ?? raw['stream_icon'],
+      'versions': group.versions,
     };
   }
 

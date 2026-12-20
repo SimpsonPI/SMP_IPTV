@@ -9,7 +9,9 @@ import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
 import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
 import 'package:iptv_player/features/player/widgets/player_background.dart';
 import 'package:iptv_player/core/utils/tv_detector.dart';
+import 'package:iptv_player/core/storage/channel_resolution_service.dart';
 import 'package:iptv_player/features/dashboard/screens/main_layout_screen.dart';
+import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 import 'package:iptv_player/core/media/media_session_bridge.dart';
 import 'package:iptv_player/core/media/media_session_handler.dart';
 import 'package:iptv_player/main.dart' show audioHandler;
@@ -58,6 +60,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late String _currentStreamId;
   String? _currentDirectUrl;
   int _currentIndex = 0;
+  Map<String, String> _resolutionChoices = {};
   List<EpgProgramItem> _liveEpgPrograms = [];
   bool _showEpgToast = false;
   Timer? _epgToastTimer;
@@ -94,6 +97,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _currentIndex = widget.initialIndex ?? 0;
     _currentStreamId = widget.streamId;
     _currentDirectUrl = widget.directUrl;
+    _syncCurrentIndexToPlaylist();
+    unawaited(_loadResolutionChoices());
     _initBrightness();
     HardwareKeyboard.instance.addHandler(_handleKey);
     _resetAutohideTimer();
@@ -156,6 +161,87 @@ class _PlayerScreenState extends State<PlayerScreen> {
     unawaited(_loadLiveEpg());
   }
 
+  Future<void> _loadResolutionChoices() async {
+    final choices = await ChannelResolutionService.loadChoices();
+    if (!mounted) return;
+    setState(() {
+      _resolutionChoices = choices;
+      _syncCurrentIndexToPlaylist();
+    });
+  }
+
+  void _syncCurrentIndexToPlaylist() {
+    final groups = _groupedPlaylist();
+    if (groups.isEmpty) return;
+    final currentIndex = groups.indexWhere(
+      (group) => group.versions.any(
+        (version) => version['stream_id']?.toString() == _currentStreamId,
+      ),
+    );
+    if (currentIndex >= 0) {
+      _currentIndex = currentIndex;
+    } else {
+      _currentIndex = _currentIndex.clamp(0, groups.length - 1);
+    }
+  }
+
+  List<ChannelGroup> _groupedPlaylist() {
+    final playlist = widget.playlist;
+    if (playlist == null) return [];
+
+    final channels = <dynamic>[];
+    final savedChoices = Map<String, String>.of(_resolutionChoices);
+    for (final item in playlist) {
+      if (item is! Map) continue;
+      final versions = item['versions'];
+      if (versions is! List || versions.isEmpty) {
+        channels.add(item);
+        continue;
+      }
+
+      final itemName = item['name']?.toString() ?? '';
+      final baseKey =
+          item['baseKey']?.toString() ?? ChannelGrouper.baseKeyOf(itemName);
+      final selectedStreamId = item['stream_id']?.toString() ?? '';
+      if (baseKey.isNotEmpty && selectedStreamId.isNotEmpty) {
+        savedChoices.putIfAbsent(baseKey, () => selectedStreamId);
+      }
+
+      for (final version in versions) {
+        if (version is! Map) continue;
+        final raw = version['raw'];
+        final channel = raw is Map
+            ? Map<String, dynamic>.from(raw)
+            : Map<String, dynamic>.from(version);
+        channel['stream_id'] = version['stream_id']?.toString() ?? '';
+        channel['name'] = version['name']?.toString() ?? itemName;
+        channel['stream_icon'] ??= item['stream_icon'];
+        channels.add(channel);
+      }
+    }
+
+    return ChannelGrouper.group(channels, savedChoices);
+  }
+
+  List<Map<String, dynamic>> _playlistMapsForGroups(
+    List<ChannelGroup> groups,
+  ) {
+    return groups.map((group) {
+      final selected = group.selectedVersion;
+      final raw = selected['raw'];
+      final channel =
+          raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+      return {
+        ...channel,
+        'baseKey': group.baseKey,
+        'stream_id': group.selectedStreamId,
+        'name': group.displayName,
+        'stream_icon': group.icon ?? channel['stream_icon'],
+        'versions': group.versions,
+      };
+    }).toList();
+  }
+
   void _syncMediaSession({bool? playing}) {
     final handler = audioHandler;
     if (handler is! MediaSessionHandler) return;
@@ -173,10 +259,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   String _currentTitleForMediaSession() {
-    final playlist = widget.playlist;
-    if (playlist != null &&
-        _currentIndex >= 0 &&
-        _currentIndex < playlist.length) {
+    final playlist = _playlistMapsForGroups(_groupedPlaylist());
+    if (_currentIndex >= 0 && _currentIndex < playlist.length) {
       return playlist[_currentIndex]['name']?.toString() ?? widget.channelName;
     }
     return widget.channelName;
@@ -316,8 +400,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   String? _currentEpgChannelId() {
-    if (widget.playlist != null && _currentIndex < widget.playlist!.length) {
-      final ch = widget.playlist![_currentIndex];
+    final playlist = _playlistMapsForGroups(_groupedPlaylist());
+    if (_currentIndex >= 0 && _currentIndex < playlist.length) {
+      final ch = playlist[_currentIndex];
       final id = ch['epg_channel_id']?.toString();
       if (id != null && id.isNotEmpty) return id;
     }
@@ -325,9 +410,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   String _currentChannelName() {
-    if (widget.playlist != null && _currentIndex < widget.playlist!.length) {
-      return widget.playlist![_currentIndex]['name']?.toString() ??
-          widget.channelName;
+    final playlist = _playlistMapsForGroups(_groupedPlaylist());
+    if (_currentIndex >= 0 && _currentIndex < playlist.length) {
+      return playlist[_currentIndex]['name']?.toString() ?? widget.channelName;
     }
     return widget.channelName;
   }
@@ -370,10 +455,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<Map<String, EpgProgramItem?>> _buildEpgMapForPlaylist() async {
-    if (widget.playlist == null || widget.playlist!.isEmpty) return {};
+    final playlist = _playlistMapsForGroups(_groupedPlaylist());
+    if (playlist.isEmpty) return {};
     final map = <String, EpgProgramItem?>{};
     if (TvDetector.isTv) {
-      final entries = await Future.wait(widget.playlist!.map((channel) async {
+      final entries = await Future.wait(playlist.map((channel) async {
         final id = channel['stream_id']?.toString() ?? '';
         final programs = await fetchShortEpg(
           server: widget.server,
@@ -394,7 +480,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     await _epgRepo.loadEpg(forceRefresh: false);
-    for (final ch in widget.playlist!) {
+    for (final ch in playlist) {
       final id = ch['stream_id']?.toString() ?? '';
       final epgId = ch['epg_channel_id']?.toString();
       final name = ch['name']?.toString();
@@ -497,13 +583,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _proximoCanal() {
-    if (widget.playlist == null || widget.playlist!.isEmpty) return;
-    if (_currentIndex < widget.playlist!.length - 1) {
+    final playlist = _playlistMapsForGroups(_groupedPlaylist());
+    if (playlist.isEmpty) return;
+    if (_currentIndex < playlist.length - 1) {
       setState(() {
         _currentIndex++;
         _liveEpgPrograms = [];
       });
-      final next = widget.playlist![_currentIndex];
+      final next = playlist[_currentIndex];
       _currentStreamId = next['stream_id'].toString();
       _currentDirectUrl = null;
       _resetReconnectState();
@@ -515,13 +602,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _canalAnterior() {
-    if (widget.playlist == null || widget.playlist!.isEmpty) return;
+    final playlist = _playlistMapsForGroups(_groupedPlaylist());
+    if (playlist.isEmpty) return;
     if (_currentIndex > 0) {
       setState(() {
         _currentIndex--;
         _liveEpgPrograms = [];
       });
-      final prev = widget.playlist![_currentIndex];
+      final prev = playlist[_currentIndex];
       _currentStreamId = prev['stream_id'].toString();
       _currentDirectUrl = null;
       _resetReconnectState();
@@ -642,7 +730,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _showPlaylistBottomSheet() async {
-    if (widget.playlist == null || widget.playlist!.isEmpty) return;
+    final playlist = _playlistMapsForGroups(_groupedPlaylist());
+    if (playlist.isEmpty) return;
     final epgMap = widget.isLive
         ? await _buildEpgMapForPlaylist()
         : <String, EpgProgramItem?>{};
@@ -652,12 +741,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) => PlayerPlaylistSheet(
-        playlist: widget.playlist!,
+        playlist: playlist,
         currentIndex: _currentIndex,
         epgByStreamId: epgMap,
         onChannelSelected: (index, ch) {
           setState(() {
             _currentIndex = index;
+            final baseKey = ch['baseKey']?.toString() ?? '';
+            if (baseKey.isNotEmpty) {
+              _resolutionChoices[baseKey] = ch['stream_id'].toString();
+            }
             _liveEpgPrograms = [];
             _currentStreamId = ch['stream_id'].toString();
             _currentDirectUrl = null;
@@ -753,11 +846,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   Widget build(BuildContext context) {
     String titulo = widget.channelName;
+    final playlist = _playlistMapsForGroups(_groupedPlaylist());
     if (widget.isLive &&
-        widget.playlist != null &&
-        widget.playlist!.isNotEmpty &&
-        _currentIndex < widget.playlist!.length) {
-      titulo = widget.playlist![_currentIndex]['name'] ?? widget.channelName;
+        playlist.isNotEmpty &&
+        _currentIndex >= 0 &&
+        _currentIndex < playlist.length) {
+      titulo = playlist[_currentIndex]['name'] ?? widget.channelName;
     }
 
     return PopScope(

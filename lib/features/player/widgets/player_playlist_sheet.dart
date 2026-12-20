@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:iptv_player/core/storage/channel_resolution_service.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
+import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 
 /// Gaveta deslizante (swipe-up) que lista os canais da categoria atual.
 /// A decisão de "o que fazer quando o usuário escolhe um canal" é do pai,
@@ -44,6 +46,77 @@ class _PlayerPlaylistSheetState extends State<PlayerPlaylistSheet> {
 
   String _endHHmm(DateTime dt) =>
       '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+
+  void _showVersions(
+    BuildContext context,
+    int index,
+    Map<String, dynamic> channel,
+  ) {
+    final versions = channel['versions'] as List;
+    final baseKey = channel['baseKey']?.toString() ??
+        ChannelGrouper.baseKeyOf(channel['name']?.toString() ?? '');
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF16110D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final version in versions)
+              if (version is Map)
+                ListTile(
+                  leading: Icon(
+                    version['stream_id']?.toString() ==
+                            channel['stream_id']?.toString()
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: version['stream_id']?.toString() ==
+                            channel['stream_id']?.toString()
+                        ? const Color(0xFFFF6D1A)
+                        : const Color(0xFF7C6E61),
+                  ),
+                  title: Text(
+                    version['name']?.toString() ?? '',
+                    style: const TextStyle(color: Color(0xFFF5F1EA)),
+                  ),
+                  selected: version['stream_id']?.toString() ==
+                      channel['stream_id']?.toString(),
+                  selectedTileColor:
+                      const Color(0xFFFF8A00).withValues(alpha: 0.12),
+                  onTap: () async {
+                    final streamId = version['stream_id']?.toString() ?? '';
+                    if (baseKey.isNotEmpty && streamId.isNotEmpty) {
+                      await ChannelResolutionService.saveChoice(
+                        baseKey,
+                        streamId,
+                      );
+                    }
+                    if (!sheetContext.mounted || !context.mounted) return;
+
+                    final raw = version['raw'];
+                    final selectedChannel = raw is Map
+                        ? Map<String, dynamic>.from(raw)
+                        : Map<String, dynamic>.from(version);
+                    selectedChannel
+                      ..['baseKey'] = baseKey
+                      ..['stream_id'] = streamId
+                      ..['name'] = channel['name']
+                      ..['stream_icon'] = channel['stream_icon']
+                      ..['versions'] = versions;
+
+                    Navigator.pop(sheetContext);
+                    Navigator.pop(context);
+                    widget.onChannelSelected(index, selectedChannel);
+                  },
+                ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -157,6 +230,21 @@ class _PlayerPlaylistSheetState extends State<PlayerPlaylistSheet> {
                               ),
                           ],
                         ),
+                        trailing: ch['versions'] is List &&
+                                (ch['versions'] as List).length > 1
+                            ? TvFocusable(
+                                onTap: () => _showVersions(context, index, ch),
+                                child: IconButton(
+                                  tooltip: 'Escolher resolução',
+                                  icon: const Icon(
+                                    Icons.hd_outlined,
+                                    color: Color(0xFFB9A995),
+                                  ),
+                                  onPressed: () =>
+                                      _showVersions(context, index, ch),
+                                ),
+                              )
+                            : null,
                         onTap: () {
                           Navigator.pop(context);
                           widget.onChannelSelected(index, ch);

@@ -4,8 +4,10 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/core/utils/tv_detector.dart';
+import 'package:iptv_player/core/storage/channel_resolution_service.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
+import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/widgets/overscan_padding.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
@@ -31,6 +33,8 @@ class _EpgScreenState extends State<EpgScreen> {
 
   List<dynamic> categories = [];
   List<dynamic> channels = [];
+  List<dynamic> _availableChannels = [];
+  Map<String, String> _resolutionChoices = {};
   Map<String, String> _catMap = {};
   bool loading = true;
   String selectedCategoryId = 'all';
@@ -235,8 +239,13 @@ class _EpgScreenState extends State<EpgScreen> {
         return true;
       }).toList();
       if (!mounted) return;
+      final resolutionChoices = await ChannelResolutionService.loadChoices();
+      final groupedChannels = _groupChannels(safeChannels, resolutionChoices);
+      if (!mounted) return;
       setState(() {
-        channels = safeChannels;
+        _availableChannels = safeChannels;
+        _resolutionChoices = resolutionChoices;
+        channels = groupedChannels;
         loading = false;
       });
     } else {
@@ -244,11 +253,93 @@ class _EpgScreenState extends State<EpgScreen> {
     }
   }
 
+  List<Map<String, dynamic>> _groupChannels(
+    List<dynamic> source,
+    Map<String, String> choices,
+  ) {
+    return ChannelGrouper.group(source, choices).map((group) {
+      final raw = group.selectedVersion['raw'];
+      final selectedChannel =
+          raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+      return {
+        'baseKey': group.baseKey,
+        'stream_id': group.selectedStreamId,
+        'name': group.displayName,
+        'stream_icon': group.icon,
+        'versions': group.versions,
+        'epg_channel_id': selectedChannel['epg_channel_id'] ?? '',
+        'name_raw': group.selectedVersion['name'],
+      };
+    }).toList();
+  }
+
+  void _showChannelVersions(
+    BuildContext context,
+    Map<String, dynamic> channel,
+  ) {
+    final versions = channel['versions'] as List;
+    final baseKey = channel['baseKey']?.toString() ?? '';
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF16110D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final version in versions)
+              if (version is Map)
+                ListTile(
+                  leading: Icon(
+                    version['stream_id']?.toString() ==
+                            channel['stream_id']?.toString()
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: version['stream_id']?.toString() ==
+                            channel['stream_id']?.toString()
+                        ? const Color(0xFFFF6D1A)
+                        : const Color(0xFF7C6E61),
+                  ),
+                  title: Text(
+                    version['name']?.toString() ?? '',
+                    style: const TextStyle(color: Color(0xFFF5F1EA)),
+                  ),
+                  selected: version['stream_id']?.toString() ==
+                      channel['stream_id']?.toString(),
+                  selectedTileColor:
+                      const Color(0xFFFF8A00).withValues(alpha: 0.12),
+                  onTap: () async {
+                    final streamId = version['stream_id']?.toString() ?? '';
+                    await ChannelResolutionService.saveChoice(
+                      baseKey,
+                      streamId,
+                    );
+                    if (!sheetContext.mounted || !mounted) return;
+                    final choices = Map<String, String>.of(_resolutionChoices)
+                      ..[baseKey] = streamId;
+                    final groupedChannels =
+                        _groupChannels(_availableChannels, choices);
+                    Navigator.pop(sheetContext);
+                    setState(() {
+                      _resolutionChoices = choices;
+                      channels = groupedChannels;
+                    });
+                  },
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
   List<EpgProgramItem> _visibleProgramsForChannel(dynamic channel) {
     final programs = _epgXmlRepo
         .getProgramsForChannel(
       epgChannelId: channel['epg_channel_id']?.toString(),
-      channelName: channel['name']?.toString(),
+      channelName:
+          channel['name_raw']?.toString() ?? channel['name']?.toString(),
     )
         .where((program) {
       final start = program.start.toLocal();
@@ -300,6 +391,26 @@ class _EpgScreenState extends State<EpgScreen> {
               ),
             ),
           ),
+          if (channel['versions'] is List &&
+              (channel['versions'] as List).length > 1)
+            TvFocusable(
+              onTap: () => _showChannelVersions(context, channel),
+              child: IconButton(
+                tooltip: 'Escolher resolução',
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                padding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.hd_outlined,
+                  color: Color(0xFFB9A995),
+                  size: 20,
+                ),
+                onPressed: () => _showChannelVersions(context, channel),
+              ),
+            ),
         ],
       ),
     );
