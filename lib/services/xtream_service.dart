@@ -55,6 +55,32 @@ class XtreamService {
   }
 
   // 2. CATEGORIAS
+  static Future<List<Map<String, dynamic>>> getVodStreams({
+    required String server,
+    required String username,
+    required String password,
+  }) async {
+    final response = await http.get(
+      Uri.parse('$server/player_api.php').replace(
+        queryParameters: {
+          'username': username,
+          'password': password,
+          'action': 'get_vod_streams',
+        },
+      ),
+      headers: _headers,
+    );
+    if (response.statusCode != 200) {
+      throw Exception('VOD request failed with status ${response.statusCode}');
+    }
+
+    final data = jsonDecode(response.body);
+    if (data is! List) {
+      throw const FormatException('VOD response is not a list');
+    }
+    return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+  }
+
   static Future<List<dynamic>> getLiveCategories({
     required String server,
     required String username,

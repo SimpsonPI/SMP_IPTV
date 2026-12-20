@@ -692,7 +692,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               onTap: () {
                 Navigator.pop(ctx);
-                _irParaAba(0);
+                _irParaAba(1);
               },
             ),
             ListTile(
@@ -703,7 +703,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               onTap: () {
                 Navigator.pop(ctx);
-                _irParaAba(1);
+                _irParaAba(2);
               },
             ),
             ListTile(
@@ -715,7 +715,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               onTap: () {
                 Navigator.pop(ctx);
-                _irParaAba(2);
+                _irParaAba(3);
               },
             ),
           ],
