@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../core/utils/adult_filter.dart';
+import '../widgets/my_list_row.dart';
+import '../widgets/category_row.dart';
+import '../../dashboard/screens/main_layout_screen.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/storage/history_service.dart';
 import '../../../core/widgets/hero_banner.dart';
@@ -10,12 +13,10 @@ import '../../../services/xtream_service.dart';
 import '../models/home_item.dart';
 import '../widgets/continue_watching_row.dart';
 import '../widgets/releases_carousel.dart';
-import '../widgets/my_list_row.dart';
-import '../widgets/category_row.dart';
-import '../../dashboard/screens/main_layout_screen.dart';
 import '../../epg/data/epg_xml_repository.dart';
 import '../../player/screens/player_screen.dart';
 import '../widgets/now_on_tv_row.dart';
+import '../../../core/utils/channel_filter.dart';
 
 class HomeScreen extends StatefulWidget {
   final String server;
@@ -152,30 +153,79 @@ class _HomeScreenState extends State<HomeScreen> {
         categoryId: '',
       );
 
+      final categories = await XtreamService.getLiveCategories(
+        server: widget.server,
+        username: widget.username,
+        password: widget.password,
+      );
+      final catNameById = <String, String>{
+        for (final c in categories)
+          (c['category_id'] ?? '').toString():
+              (c['category_name'] ?? '').toString(),
+      };
+
       final favIds = <String>{
         ..._continueWatching.map((item) => item.id),
         ..._myList.map((item) => item.id),
       };
-      final prioritized = <Map<String, dynamic>>[];
-      final others = <Map<String, dynamic>>[];
+
+      // 1. Filtra adulto/rádio + exige EPG
+      final valid = <Map<String, dynamic>>[];
       for (final stream in liveStreams) {
         final channel = Map<String, dynamic>.from(stream as Map);
         final name = (channel['name'] ?? '').toString();
-        if (channel['is_adult']?.toString() == '1' ||
-            AdultFilter.isAdult(name)) {
+        final catId = (channel['category_id'] ?? '').toString();
+        final catName = catNameById[catId] ?? '';
+
+        if (channel['is_adult']?.toString() == '1') continue;
+        if (ChannelFilter.isBlocked(name, categoryName: catName)) continue;
+
+        final program = _epgRepository.getCurrentProgram(
+          epgChannelId: channel['epg_channel_id']?.toString(),
+          channelName: name,
+        );
+        if (program == null) continue;
+
+        valid.add(channel);
+      }
+
+      // 2. Deduplica ANTES de montar as categorias
+      final unique = ChannelFilter.uniqueChannels(valid);
+
+      final byCategory = <String, Map<String, dynamic>>{};
+      final favored = <Map<String, dynamic>>[];
+      final others = <Map<String, dynamic>>[];
+
+      for (final channel in unique) {
+        final name = (channel['name'] ?? '').toString();
+        final catId = (channel['category_id'] ?? '').toString();
+        final catName = catNameById[catId] ?? '';
+        final id = (channel['stream_id'] ?? '').toString();
+
+        final cat = ChannelFilter.categoryOf(name, categoryName: catName);
+        if (cat != null && !byCategory.containsKey(cat)) {
+          byCategory[cat] = channel;
           continue;
         }
 
-        final id = (channel['stream_id'] ?? '').toString();
         if (favIds.contains(id)) {
-          prioritized.add(channel);
+          favored.add(channel);
         } else {
           others.add(channel);
         }
       }
 
+      // 3. Junta e deduplica DE NOVO (garante que byCategory não repita com others)
+      final combined = <Map<String, dynamic>>[
+        ...byCategory.values,
+        ...favored,
+        ...others,
+      ];
+      final finalList =
+          ChannelFilter.uniqueChannels(combined).take(12).toList();
+
       if (!mounted) return;
-      _liveChannels = [...prioritized, ...others].take(10).toList();
+      _liveChannels = finalList;
       _refreshNowOnTv();
     } catch (error, stackTrace) {
       debugPrint('Failed to build Home EPG row: $error\n$stackTrace');

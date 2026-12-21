@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/auto_scroll_row.dart';
 import '../../../core/widgets/focusable_card.dart';
 import '../../../core/widgets/section_header.dart';
 import '../../epg/data/epg_models.dart';
@@ -35,119 +36,127 @@ class NowOnTvRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionHeader(title: 'Agora na TV'),
-        SizedBox(
-          height: 210,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) {
-              final item = items[i];
-              final program = item.program;
-              final progress = _progress(program);
-              return FocusableCard(
-                width: 170,
-                height: 210,
-                title: item.channelName,
-                subtitle: program?.title,
-                onTap: () => onTap(item),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (item.channelLogo != null &&
-                              item.channelLogo!.isNotEmpty)
-                            Image.network(
-                              item.channelLogo!,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => const Icon(
-                                Icons.live_tv,
-                                color: Colors.white54,
-                                size: 42,
-                              ),
-                            )
-                          else
-                            const Icon(
+        AutoScrollRow(
+          height: 240,
+          itemCount: items.length,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemBuilder: (_, i) {
+            final item = items[i];
+            final program = item.program;
+            if (program == null) return const SizedBox.shrink();
+            final progress = _progress(program);
+            return FocusableCard(
+              width: 190,
+              height: 240,
+              title: item.channelName,
+              subtitle: program.title,
+              onTap: () => onTap(item),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (item.channelLogo != null &&
+                            item.channelLogo!.isNotEmpty)
+                          Image.network(
+                            item.channelLogo!,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => const Icon(
                               Icons.live_tv,
                               color: Colors.white54,
                               size: 42,
                             ),
-                          Positioned(
-                            top: 6,
-                            left: 6,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE53935),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: const Text(
-                                'AO VIVO',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                          )
+                        else
+                          const Icon(
+                            Icons.live_tv,
+                            color: Colors.white54,
+                            size: 42,
+                          ),
+                        Positioned(
+                          top: 6,
+                          left: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE53935),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              'AO VIVO',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    if (program != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              program.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFFF5F1EA),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${EpgTimeParser.formatHour(program.localStart)} - ${EpgTimeParser.formatHour(program.localStop)}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFFB9A995),
-                                fontSize: 9,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(2),
-                              child: LinearProgressIndicator(
-                                value: progress,
-                                minHeight: 3,
-                                backgroundColor: const Color(0xFF2A211C),
-                                valueColor: const AlwaysStoppedAnimation<Color>(
-                                  Color(0xFFFF6D1A),
-                                ),
-                              ),
-                            ),
-                          ],
                         ),
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          program.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFF5F1EA),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if ((program.description ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            program.description!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFB9A995),
+                              fontSize: 9,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 4),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 3,
+                            backgroundColor: const Color(0xFF2A211C),
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              Color(0xFFFF6D1A),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${EpgTimeParser.formatHour(program.localStart)} - ${EpgTimeParser.formatHour(program.localStop)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFB9A995),
+                            fontSize: 9,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );

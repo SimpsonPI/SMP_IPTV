@@ -3,12 +3,8 @@ import 'package:xml/xml.dart';
 import 'epg_models.dart';
 import 'epg_time_parser.dart';
 
-/// Resultado do parse de um XMLTV.
 class EpgXmlParseResult {
-  /// Programas agrupados por nome de canal (lowercase).
   final Map<String, List<EpgProgramItem>> epgByChannelName;
-
-  /// Mapa id-do-canal (lowercase) -> nome-do-canal (lowercase).
   final Map<String, String> channelNameById;
 
   EpgXmlParseResult({
@@ -17,8 +13,6 @@ class EpgXmlParseResult {
   });
 }
 
-/// Transforma o corpo XMLTV em um mapa de programação.
-/// Não faz download nem cache — só parse.
 class EpgXmlParser {
   static EpgXmlParseResult parse(String xmlBody) {
     final document = XmlDocument.parse(xmlBody);
@@ -38,6 +32,12 @@ class EpgXmlParser {
       final stopStr = programme.getAttribute('stop') ?? '';
       final title = programme.findElements('title').firstOrNull?.innerText ??
           'Sem título';
+      final desc = programme.findElements('desc').firstOrNull?.innerText.trim();
+      final icon = programme
+          .findElements('icon')
+          .firstOrNull
+          ?.getAttribute('src')
+          ?.trim();
 
       final key = channelId.toLowerCase();
       if (!channelMap.containsKey(key)) continue;
@@ -54,6 +54,8 @@ class EpgXmlParser {
         startFormatted: horaInicio,
         start: startDt,
         stop: stopDt,
+        description: (desc == null || desc.isEmpty) ? null : desc,
+        imageUrl: (icon == null || icon.isEmpty) ? null : icon,
       ));
     }
 

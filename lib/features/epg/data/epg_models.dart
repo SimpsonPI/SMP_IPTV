@@ -5,12 +5,16 @@ class EpgProgramItem {
   final String startFormatted;
   final DateTime start;
   final DateTime stop;
+  final String? description;
+  final String? imageUrl;
 
   EpgProgramItem({
     required this.title,
     required this.startFormatted,
     required this.start,
     required this.stop,
+    this.description,
+    this.imageUrl,
   });
 
   DateTime get localStart => start.toLocal();
