@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 import 'package:iptv_player/features/live_tv/widgets/channel_card.dart';
+import 'package:iptv_player/core/utils/adult_filter.dart';
 
 class ChannelList extends StatelessWidget {
   final List<ChannelGroup> channels;
@@ -116,9 +117,12 @@ class ChannelList extends StatelessWidget {
                         final group = channels[i];
                         final streamId = group.selectedStreamId;
                         final isFavorite = favoriteIds.contains(streamId);
+                        final isAdult =
+                            AdultFilter.isAdult(group.displayName);
                         return ChannelCard(
                           group: group,
                           isFavorite: isFavorite,
+                          showLiveBadge: !isAdult,
                           onTap: () => onChannelTap(group, i),
                           onToggleFavorite: () => onToggleFavorite(streamId),
                           onShowVersions: group.versions.length > 1

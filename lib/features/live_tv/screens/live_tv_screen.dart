@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'package:iptv_player/features/live_tv/widgets/category_drawer.dart';
 import 'package:iptv_player/features/live_tv/widgets/category_sidebar.dart';
 import 'package:iptv_player/features/live_tv/widgets/channel_list.dart';
@@ -9,6 +9,7 @@ import 'package:iptv_player/features/player/screens/player_screen.dart';
 import 'package:iptv_player/core/storage/parental_control_service.dart';
 import 'package:iptv_player/core/storage/favorites_service.dart';
 import 'package:iptv_player/core/storage/channel_resolution_service.dart';
+import 'package:iptv_player/core/utils/channel_filter.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/epg/data/epg_short_service.dart';
@@ -16,21 +17,23 @@ import 'package:iptv_player/features/epg/data/epg_time_parser.dart';
 import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 import 'package:iptv_player/core/widgets/overscan_padding.dart';
 import 'package:iptv_player/core/utils/tv_detector.dart';
+import 'package:iptv_player/features/live_tv/widgets/open_channels_row.dart';
+import 'package:iptv_player/features/live_tv/widgets/movies_carousel.dart';
 
 class LiveTvScreen extends StatefulWidget {
   final String server;
   final String username;
   final String password;
 
-  static void clearCache() {
-    // Live TV data is kept in widget state; there is no static cache.
-  }
+  static void clearCache() {}
 
-  const LiveTvScreen(
-      {super.key,
-      required this.server,
-      required this.username,
-      required this.password});
+  const LiveTvScreen({
+    super.key,
+    required this.server,
+    required this.username,
+    required this.password,
+  });
+
   @override
   State<LiveTvScreen> createState() => _LiveTvScreenState();
 }
@@ -40,6 +43,8 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   List<dynamic> channels = [];
   List<ChannelGroup> _groups = [];
   List<ChannelGroup> _filteredGroups = [];
+  List<Map<String, dynamic>> _nowPlaying = [];
+  Map<String, String> _categoryNameById = {};
   List<String> favoriteIds = [];
   Map<String, String> _resolutionChoices = {};
   final Set<String> _notifiedUnavailableChoices = {};
@@ -82,15 +87,18 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   }
 
   Future<void> _loadCategories() async {
-    if (!TvDetector.isTv) {
-      await _epgRepository.loadEpg(forceRefresh: false);
-    }
+    await _epgRepository.loadEpg(forceRefresh: false);
     if (!mounted) return;
 
     final res = await http.get(Uri.parse(
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_categories'));
     if (res.statusCode == 200) {
       final data = json.decode(res.body) as List;
+      _categoryNameById = {
+        for (final category in data)
+          (category['category_id'] ?? '').toString():
+              (category['category_name'] ?? '').toString(),
+      };
       List<dynamic> safeCats = data
           .where((cat) => !AdultFilter.isAdult(cat['category_name'].toString()))
           .toList();
@@ -122,8 +130,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
     String urlStr =
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_live_streams';
-    if (catId != 'all' && catId != 'adultos' && catId != 'favorites')
+    if (catId != 'all' && catId != 'adultos' && catId != 'favorites') {
       urlStr += '&category_id=$catId';
+    }
 
     final res = await http.get(Uri.parse(urlStr));
     if (res.statusCode == 200) {
@@ -172,21 +181,24 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
               .toList();
 
       if (!mounted || selectedCategoryId != catId) return;
-      channelsWithEpg.sort((a, b) => a['name']
+      final filteredChannels = _filterChannelsWithActiveEpg(channelsWithEpg);
+      filteredChannels.sort((a, b) => a['name']
           .toString()
           .toLowerCase()
           .compareTo(b['name'].toString().toLowerCase()));
       final resolutionChoices = await ChannelResolutionService.loadChoices();
-      final groups = ChannelGrouper.group(channelsWithEpg, resolutionChoices);
+      final unique = ChannelFilter.uniqueChannels(filteredChannels);
+      final groups = ChannelGrouper.group(unique, resolutionChoices);
       if (!mounted || selectedCategoryId != catId) return;
       setState(() {
-        channels = channelsWithEpg;
+        channels = unique;
         _resolutionChoices = resolutionChoices;
         _groups = groups;
         _filteredGroups = groups;
         loadingChannels = false;
       });
       _notifyUnavailableChoices(groups, resolutionChoices);
+      _buildNowPlaying();
     }
   }
 
@@ -204,6 +216,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     String epgTitle = '';
     String epgStart = '';
     String epgEnd = '';
+    String epgImage = '';
     double epgProgress = 0;
 
     for (final program in programs) {
@@ -215,6 +228,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         epgTitle = program.title;
         epgStart = EpgTimeParser.formatHour(start);
         epgEnd = EpgTimeParser.formatHour(stop);
+        epgImage = program.imageUrl ?? '';
         epgProgress =
             duration > 0 ? (elapsed / duration).clamp(0.0, 1.0).toDouble() : 0;
         break;
@@ -226,8 +240,32 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       'epg_start': epgStart,
       'epg_end': epgEnd,
       'epg_progress': epgProgress,
+      'epg_image': epgImage,
     });
     return channel;
+  }
+
+  List<Map<String, dynamic>> _filterChannelsWithActiveEpg(
+    List<Map<String, dynamic>> candidates,
+  ) {
+    final filtered = <Map<String, dynamic>>[];
+    for (final channel in candidates) {
+      final name = (channel['name'] ?? '').toString();
+      final categoryName =
+          _categoryNameById[(channel['category_id'] ?? '').toString()];
+
+      if (channel['is_adult']?.toString() == '1') continue;
+      if (ChannelFilter.isBlocked(name, categoryName: categoryName)) continue;
+
+      final program = _epgRepository.getCurrentProgram(
+        epgChannelId: channel['epg_channel_id']?.toString(),
+        channelName: name,
+      );
+      if (program == null) continue;
+
+      filtered.add(channel);
+    }
+    return filtered;
   }
 
   void _refreshVisibleChannelsWithEpg() {
@@ -239,13 +277,16 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
               now,
             ))
         .toList();
-    final groups = ChannelGrouper.group(updatedChannels, _resolutionChoices);
+    final filteredChannels = _filterChannelsWithActiveEpg(updatedChannels);
+    final unique = ChannelFilter.uniqueChannels(filteredChannels);
+    final groups = ChannelGrouper.group(unique, _resolutionChoices);
     final filteredGroups = _filterGroups(groups, _searchController.text);
     setState(() {
-      channels = updatedChannels;
+      channels = unique;
       _groups = groups;
       _filteredGroups = filteredGroups;
     });
+    _buildNowPlaying();
   }
 
   List<ChannelGroup> _filterGroups(
@@ -329,7 +370,14 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   }
 
   void _selectChannel(ChannelGroup group, int index) {
-    final playlist = _filteredGroups.map(_playlistChannel).toList();
+    final visibleGroups = _filteredGroups.any(
+      (item) => item.baseKey == group.baseKey,
+    )
+        ? _filteredGroups
+        : _groups;
+    final playlist = visibleGroups.map(_playlistChannel).toList();
+    final selectedIndex =
+        visibleGroups.indexWhere((item) => item.baseKey == group.baseKey);
     Navigator.push(
         context,
         MaterialPageRoute(
@@ -341,8 +389,27 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                   streamId: group.selectedStreamId,
                   isLive: true,
                   playlist: playlist,
-                  initialIndex: index,
+                  initialIndex: selectedIndex >= 0 ? selectedIndex : index,
                 )));
+  }
+
+  void _onMovieCarouselTap(Map<String, dynamic> item) {
+    final streamId = item['streamId']?.toString();
+    final channelName = item['channelName']?.toString() ?? '';
+    if (streamId == null || streamId.isEmpty) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PlayerScreen(
+          channelName: channelName,
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+          streamId: streamId,
+          isLive: true,
+        ),
+      ),
+    );
   }
 
   void _filterChannels(String query) {
@@ -396,6 +463,46 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     }
   }
 
+  void _buildNowPlaying() {
+    final items = <Map<String, dynamic>>[];
+    final seen = <String>{};
+
+    // Coleta canais de filmes com EPG ativo
+    final candidates = <Map<String, dynamic>>[];
+    for (final group in _groups) {
+      final name = group.displayName;
+      if (ChannelFilter.isBlocked(name)) continue;
+      if (!ChannelFilter.isMovieChannel(name)) continue;
+      final selected = group.selectedVersion;
+      final raw = Map<String, dynamic>.from(selected['raw'] as Map);
+      final epgTitle = raw['epg_title']?.toString() ?? '';
+      if (epgTitle.trim().isEmpty) continue;
+
+      final key = ChannelFilter.dedupKey(name);
+      if (key.isEmpty || seen.contains(key)) continue;
+      seen.add(key);
+
+      candidates.add({
+        'channelName': name,
+        'programTitle': epgTitle,
+        'programImage': raw['epg_image']?.toString() ?? '',
+        'progress': (raw['epg_progress'] as num?)?.toDouble() ?? 0.0,
+        'streamId': group.selectedStreamId,
+        'priority': ChannelFilter.moviePriority(name),
+      });
+    }
+
+    candidates
+        .sort((a, b) => (a['priority'] as int).compareTo(b['priority'] as int));
+
+    for (final c in candidates.take(12)) {
+      items.add(c);
+    }
+
+    if (!mounted) return;
+    setState(() => _nowPlaying = items);
+  }
+
   Widget _buildChannelList() {
     return ChannelList(
       channels: _filteredGroups,
@@ -414,7 +521,6 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // DETECÇÃO ROBUSTA DE MOBILE
     final size = MediaQuery.sizeOf(context);
     final isMobile = size.width < 700 || size.shortestSide < 600;
 
@@ -434,7 +540,21 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
           loading: loadingCategories,
           onSelect: _selectCategory,
         ),
-        body: OverscanPadding(child: _buildChannelList()),
+        body: OverscanPadding(
+          child: Column(
+            children: [
+              OpenChannelsRow(
+                channels: _groups,
+                onTap: _selectChannel,
+              ),
+              MoviesCarousel(
+                programs: _nowPlaying,
+                onTap: _onMovieCarouselTap,
+              ),
+              Expanded(child: _buildChannelList()),
+            ],
+          ),
+        ),
       );
     }
 
@@ -455,7 +575,21 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
               loading: loadingCategories,
               onSelect: _selectCategory,
             ),
-            Expanded(child: _buildChannelList()),
+            Expanded(
+              child: Column(
+                children: [
+                  OpenChannelsRow(
+                    channels: _groups,
+                    onTap: _selectChannel,
+                  ),
+                  MoviesCarousel(
+                    programs: _nowPlaying,
+                    onTap: _onMovieCarouselTap,
+                  ),
+                  Expanded(child: _buildChannelList()),
+                ],
+              ),
+            ),
           ],
         ),
       ),

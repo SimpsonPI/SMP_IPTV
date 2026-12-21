@@ -5,6 +5,7 @@ import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 class ChannelCard extends StatelessWidget {
   final ChannelGroup group;
   final bool isFavorite;
+  final bool showLiveBadge;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
   final VoidCallback? onShowVersions;
@@ -13,6 +14,7 @@ class ChannelCard extends StatelessWidget {
     super.key,
     required this.group,
     required this.isFavorite,
+    this.showLiveBadge = true,
     required this.onTap,
     required this.onToggleFavorite,
     this.onShowVersions,
@@ -76,28 +78,29 @@ class ChannelCard extends StatelessWidget {
                             ),
                     ),
                   ),
-                  Positioned(
-                    top: 6,
-                    left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE53935),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                      child: const Text(
-                        'AO VIVO',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 7,
-                          fontWeight: FontWeight.bold,
+                  if (showLiveBadge)
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE53935),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: const Text(
+                          'AO VIVO',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 7,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                   if (hasVersions)
                     Positioned(
                       top: 4,
