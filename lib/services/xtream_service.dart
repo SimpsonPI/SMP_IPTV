@@ -34,6 +34,36 @@ class XtreamService {
     return response.body;
   }
 
+  static Future<Map<String, dynamic>> getVodInfo({
+    required String server,
+    required String username,
+    required String password,
+    required String vodId,
+  }) async {
+    final url =
+        '$server/player_api.php?username=$username&password=$password&action=get_vod_info&vod_id=$vodId';
+    final response = await http.get(Uri.parse(url), headers: _headers);
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    }
+    return {};
+  }
+
+  static Future<Map<String, dynamic>> getSeriesInfo({
+    required String server,
+    required String username,
+    required String password,
+    required String seriesId,
+  }) async {
+    final url =
+        '$server/player_api.php?username=$username&password=$password&action=get_series_info&series_id=$seriesId';
+    final response = await http.get(Uri.parse(url), headers: _headers);
+    if (response.statusCode == 200) {
+      return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    }
+    return {};
+  }
+
   // 1. LOGIN
   static Future<bool> login({
     required String server,
