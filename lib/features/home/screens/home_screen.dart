@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 
@@ -41,8 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
   List<HomeItem> _continueWatching = [];
   List<HomeItem> _releases = [];
   List<HomeItem> _myList = [];
+  List<HomeItem> _featuredList = [];
   List<Map<String, dynamic>> _categories = [];
-  HomeItem? _featured;
   final _epgRepository = EpgXmlRepository();
   StreamSubscription<void>? _epgUpdateSubscription;
   List<Map<String, dynamic>> _liveChannels = [];
@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final releases = vod.take(20).map((v) {
         return HomeItem(
           id: (v['stream_id'] ?? v['num'] ?? '').toString(),
-          title: (v['name'] ?? 'Sem título').toString(),
+          title: (v['name'] ?? 'Sem tÃ­tulo').toString(),
           subtitle: (v['year']?.toString().isNotEmpty ?? false)
               ? v['year'].toString()
               : null,
@@ -117,16 +117,21 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }).toList();
 
-      HomeItem? featured;
-      if (releases.isNotEmpty) featured = releases.first;
+      final sortedReleases = List<HomeItem>.from(releases)
+        ..sort((a, b) {
+          final yearA = double.tryParse(a.subtitle ?? '') ?? 0;
+          final yearB = double.tryParse(b.subtitle ?? '') ?? 0;
+          return yearB.compareTo(yearA);
+        });
+      final featuredList = sortedReleases.take(5).toList();
 
       if (!mounted) return;
       setState(() {
         _releases = releases;
+        _featuredList = featuredList;
         _categories = liveCats;
         _continueWatching = cont;
         _myList = myList;
-        _featured = featured;
         _loading = false;
       });
     } catch (_) {
@@ -169,7 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ..._myList.map((item) => item.id),
       };
 
-      // 1. Filtra adulto/rádio + exige EPG
+      // 1. Filtra adulto/rÃ¡dio + exige EPG
       final valid = <Map<String, dynamic>>[];
       for (final stream in liveStreams) {
         final channel = Map<String, dynamic>.from(stream as Map);
@@ -215,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       }
 
-      // 3. Junta e deduplica DE NOVO (garante que byCategory não repita com others)
+      // 3. Junta e deduplica DE NOVO (garante que byCategory nÃ£o repita com others)
       final combined = <Map<String, dynamic>>[
         ...byCategory.values,
         ...favored,
@@ -306,14 +311,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: ListView(
                         padding: const EdgeInsets.only(bottom: 32),
                         children: [
-                          if (_featured != null)
-                            HeroBanner(
-                              title: _featured!.title,
-                              subtitle: _featured!.subtitle,
-                              imageUrl: _featured!.imageUrl,
-                              onPlay: () => _openItem(_featured!),
-                              onDetails: () => _openItem(_featured!),
-                            ),
+                          HeroBanner(
+                            items: _featuredList,
+                            onPlay: _openItem,
+                            onDetails: _openItem,
+                          ),
                           NowOnTvRow(
                             items: _nowOnTv,
                             onTap: _openNowOnTv,
@@ -346,10 +348,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildTopMenu() {
     final tabs = [
-      'Início',
+      'InÃ­cio',
       'TV Ao Vivo',
       'Filmes',
-      'Séries',
+      'SÃ©ries',
       'Futebol',
       'Guia'
     ];
