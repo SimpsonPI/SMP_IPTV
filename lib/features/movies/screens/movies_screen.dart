@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -6,6 +6,7 @@ import 'package:iptv_player/core/storage/favorites_service.dart';
 import 'package:iptv_player/core/widgets/overscan_padding.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
 import 'package:iptv_player/features/movies/widgets/movie_detail_sheet.dart';
+import 'package:iptv_player/features/movies/widgets/highlight_carousel.dart';
 
 class MoviesScreen extends StatefulWidget {
   final String server;
@@ -29,6 +30,7 @@ class _MoviesScreenState extends State<MoviesScreen> {
   List<dynamic> categories = [];
   List<dynamic> movies = [];
   List<dynamic> filteredMovies = [];
+  List<dynamic> highlights = [];
   List<String> favoriteIds = [];
   bool loading = true;
   String selectedCategoryId = 'all';
@@ -85,9 +87,17 @@ class _MoviesScreenState extends State<MoviesScreen> {
           .where((m) => !AdultFilter.isAdult(m['name']?.toString() ?? ''))
           .toList();
       if (!mounted) return;
+      // Em alta: top 12 por nota (rating) e ano
+      final sorted = List<dynamic>.from(safe)
+        ..sort((a, b) {
+          final ra = double.tryParse(a['rating']?.toString() ?? '') ?? 0;
+          final rb = double.tryParse(b['rating']?.toString() ?? '') ?? 0;
+          return rb.compareTo(ra);
+        });
       setState(() {
         movies = safe;
         filteredMovies = safe;
+        highlights = sorted.take(12).toList();
         loading = false;
       });
     }
@@ -127,9 +137,29 @@ class _MoviesScreenState extends State<MoviesScreen> {
       body: OverscanPadding(
         child: Column(
           children: [
-            // Busca no topo
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Row(
+                children: [
+                  const Text(
+                    'Filmes',
+                    style: TextStyle(
+                      color: primaryText,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.search, color: primaryText),
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               child: Container(
                 decoration: BoxDecoration(
                   color: elevated,
@@ -139,15 +169,10 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 child: TextField(
                   controller: _searchController,
                   onChanged: _filterMovies,
-                  style: const TextStyle(
-                    color: primaryText,
-                    fontSize: 14,
-                    letterSpacing: 0.2,
-                  ),
+                  style: const TextStyle(color: primaryText, fontSize: 14),
                   decoration: const InputDecoration(
                     hintText: 'Pesquisar filme...',
-                    hintStyle:
-                        TextStyle(color: disabledText, letterSpacing: 0.2),
+                    hintStyle: TextStyle(color: disabledText),
                     prefixIcon: Icon(Icons.search, color: orange),
                     border: InputBorder.none,
                     contentPadding: EdgeInsets.symmetric(vertical: 14),
@@ -155,7 +180,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                 ),
               ),
             ),
-            // Chips de categorias
             SizedBox(
               height: 40,
               child: ListView.separated(
@@ -193,7 +217,6 @@ class _MoviesScreenState extends State<MoviesScreen> {
                         style: TextStyle(
                           color: selected ? primaryText : secondaryText,
                           fontSize: 12,
-                          letterSpacing: 0.3,
                           fontWeight:
                               selected ? FontWeight.w600 : FontWeight.w400,
                         ),
@@ -204,122 +227,66 @@ class _MoviesScreenState extends State<MoviesScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            // Banner + grid
             Expanded(
               child: loading
                   ? const Center(
                       child: CircularProgressIndicator(color: orange))
                   : CustomScrollView(
                       slivers: [
-                        if (filteredMovies.isNotEmpty)
+                        if (highlights.isNotEmpty)
                           SliverToBoxAdapter(
-                            child: _buildBanner(filteredMovies.first),
+                            child: HighlightCarousel(
+                              items:
+                                  List<Map<String, dynamic>>.from(highlights),
+                              title: 'Em alta',
+                              onTap: _showMovieDetails,
+                            ),
                           ),
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 4,
+                                  height: 18,
+                                  decoration: BoxDecoration(
+                                    color: orange,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  'Todos os filmes',
+                                  style: TextStyle(
+                                    color: primaryText,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                         SliverPadding(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
                           sliver: SliverGrid(
                             gridDelegate:
                                 const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
+                              crossAxisCount: 4,
                               crossAxisSpacing: 10,
                               mainAxisSpacing: 10,
-                              childAspectRatio: 0.68,
+                              childAspectRatio: 0.62,
                             ),
                             delegate: SliverChildBuilderDelegate(
-                              (ctx, i) {
-                                final m = filteredMovies[i];
-                                return _buildMovieCard(m);
-                              },
+                              (ctx, i) => _buildMovieCard(filteredMovies[i]),
                               childCount: filteredMovies.length,
                             ),
                           ),
                         ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
                       ],
                     ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBanner(Map<String, dynamic> m) {
-    final name = m['name']?.toString() ?? '';
-    final poster = m['stream_icon']?.toString() ?? '';
-    return TvFocusable(
-      onTap: () => _showMovieDetails(m),
-      child: Container(
-        height: 110,
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          image: poster.isNotEmpty
-              ? DecorationImage(
-                  image: NetworkImage(poster),
-                  fit: BoxFit.cover,
-                  colorFilter: ColorFilter.mode(
-                    Colors.black.withValues(alpha: 0.45),
-                    BlendMode.darken,
-                  ),
-                )
-              : null,
-          color: elevated,
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.85),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: orange,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      'DESTAQUE',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 8,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                ],
-              ),
             ),
           ],
         ),
@@ -370,20 +337,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
                       color: primaryText,
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
-                      letterSpacing: 0.1,
                       height: 1.2,
                     ),
                   ),
                   if (year.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      year,
-                      style: const TextStyle(
-                        color: secondaryText,
-                        fontSize: 9,
-                        letterSpacing: 0.2,
-                      ),
-                    ),
+                    Text(year,
+                        style:
+                            const TextStyle(color: secondaryText, fontSize: 9)),
                   ],
                 ],
               ),
