@@ -272,8 +272,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           sliver: SliverGrid(
                             gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 4,
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount:
+                                  MediaQuery.sizeOf(context).width < 700
+                                      ? 2
+                                      : 4,
                               crossAxisSpacing: 10,
                               mainAxisSpacing: 10,
                               childAspectRatio: 0.62,
@@ -355,3 +358,5 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 }
+
+

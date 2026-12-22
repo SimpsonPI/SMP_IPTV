@@ -1,7 +1,6 @@
 ﻿import 'dart:async';
 import 'package:iptv_player/features/live_tv/widgets/category_drawer.dart';
 import 'package:iptv_player/features/live_tv/widgets/category_sidebar.dart';
-import 'package:iptv_player/features/live_tv/widgets/channel_list.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -19,6 +18,8 @@ import 'package:iptv_player/core/widgets/overscan_padding.dart';
 import 'package:iptv_player/core/utils/tv_detector.dart';
 import 'package:iptv_player/features/live_tv/widgets/open_channels_row.dart';
 import 'package:iptv_player/features/live_tv/widgets/movies_carousel.dart';
+import 'package:iptv_player/core/api/tmdb_service.dart';
+import 'package:iptv_player/features/live_tv/widgets/channel_card.dart';
 
 class LiveTvScreen extends StatefulWidget {
   final String server;
@@ -181,14 +182,18 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
               .toList();
 
       if (!mounted || selectedCategoryId != catId) return;
-      final filteredChannels = _filterChannelsWithActiveEpg(channelsWithEpg);
+
+      // NÃO exige EPG para o grid; só filtra adulto/rádio
+      final filteredChannels = _filterBlocked(channelsWithEpg);
       filteredChannels.sort((a, b) => a['name']
           .toString()
           .toLowerCase()
           .compareTo(b['name'].toString().toLowerCase()));
+
       final resolutionChoices = await ChannelResolutionService.loadChoices();
       final unique = ChannelFilter.uniqueChannels(filteredChannels);
       final groups = ChannelGrouper.group(unique, resolutionChoices);
+
       if (!mounted || selectedCategoryId != catId) return;
       setState(() {
         channels = unique;
@@ -216,8 +221,8 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     String epgTitle = '';
     String epgStart = '';
     String epgEnd = '';
-    String epgImage = '';
     double epgProgress = 0;
+    String epgImage = '';
 
     for (final program in programs) {
       final start = program.localStart;
@@ -228,9 +233,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         epgTitle = program.title;
         epgStart = EpgTimeParser.formatHour(start);
         epgEnd = EpgTimeParser.formatHour(stop);
-        epgImage = program.imageUrl ?? '';
         epgProgress =
             duration > 0 ? (elapsed / duration).clamp(0.0, 1.0).toDouble() : 0;
+        epgImage = program.imageUrl ?? '';
         break;
       }
     }
@@ -245,7 +250,8 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     return channel;
   }
 
-  List<Map<String, dynamic>> _filterChannelsWithActiveEpg(
+  /// Filtra apenas adulto/rádio (NÃO exige EPG).
+  List<Map<String, dynamic>> _filterBlocked(
     List<Map<String, dynamic>> candidates,
   ) {
     final filtered = <Map<String, dynamic>>[];
@@ -256,13 +262,6 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
       if (channel['is_adult']?.toString() == '1') continue;
       if (ChannelFilter.isBlocked(name, categoryName: categoryName)) continue;
-
-      final program = _epgRepository.getCurrentProgram(
-        epgChannelId: channel['epg_channel_id']?.toString(),
-        channelName: name,
-      );
-      if (program == null) continue;
-
       filtered.add(channel);
     }
     return filtered;
@@ -277,7 +276,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
               now,
             ))
         .toList();
-    final filteredChannels = _filterChannelsWithActiveEpg(updatedChannels);
+    final filteredChannels = _filterBlocked(updatedChannels);
     final unique = ChannelFilter.uniqueChannels(filteredChannels);
     final groups = ChannelGrouper.group(unique, _resolutionChoices);
     final filteredGroups = _filterGroups(groups, _searchController.text);
@@ -463,11 +462,10 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     }
   }
 
-  void _buildNowPlaying() {
+  Future<void> _buildNowPlaying() async {
     final items = <Map<String, dynamic>>[];
     final seen = <String>{};
 
-    // Coleta canais de filmes com EPG ativo
     final candidates = <Map<String, dynamic>>[];
     for (final group in _groups) {
       final name = group.displayName;
@@ -486,6 +484,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         'channelName': name,
         'programTitle': epgTitle,
         'programImage': raw['epg_image']?.toString() ?? '',
+        'channelLogo': group.icon ?? '',
         'progress': (raw['epg_progress'] as num?)?.toDouble() ?? 0.0,
         'streamId': group.selectedStreamId,
         'priority': ChannelFilter.moviePriority(name),
@@ -496,27 +495,20 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         .sort((a, b) => (a['priority'] as int).compareTo(b['priority'] as int));
 
     for (final c in candidates.take(12)) {
+      var img = c['programImage']?.toString() ?? '';
+      if (img.isEmpty) {
+        final poster =
+            await TmdbService.fetchPoster(c['programTitle']?.toString() ?? '');
+        if (poster != null && poster.isNotEmpty) {
+          img = poster;
+        }
+      }
+      c['programImage'] = img;
       items.add(c);
     }
 
     if (!mounted) return;
     setState(() => _nowPlaying = items);
-  }
-
-  Widget _buildChannelList() {
-    return ChannelList(
-      channels: _filteredGroups,
-      favoriteIds: favoriteIds,
-      loading: loadingChannels,
-      searchController: _searchController,
-      onFilterChanged: _filterChannels,
-      onChannelTap: _selectChannel,
-      onResolutionChanged: _onResolutionChanged,
-      onToggleFavorite: (streamId) async {
-        await FavoritesService.toggleFavorite('live', streamId);
-        await _loadFavorites();
-      },
-    );
   }
 
   @override
@@ -541,19 +533,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
           onSelect: _selectCategory,
         ),
         body: OverscanPadding(
-          child: Column(
-            children: [
-              OpenChannelsRow(
-                channels: _groups,
-                onTap: _selectChannel,
-              ),
-              MoviesCarousel(
-                programs: _nowPlaying,
-                onTap: _onMovieCarouselTap,
-              ),
-              Expanded(child: _buildChannelList()),
-            ],
-          ),
+          child: _buildScrollBody(),
         ),
       );
     }
@@ -576,23 +556,170 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
               onSelect: _selectCategory,
             ),
             Expanded(
-              child: Column(
-                children: [
-                  OpenChannelsRow(
-                    channels: _groups,
-                    onTap: _selectChannel,
-                  ),
-                  MoviesCarousel(
-                    programs: _nowPlaying,
-                    onTap: _onMovieCarouselTap,
-                  ),
-                  Expanded(child: _buildChannelList()),
-                ],
-              ),
+              child: _buildScrollBody(),
             ),
           ],
         ),
       ),
     );
   }
+
+  /// Corpo com rolagem única: busca no topo → carrosséis → grid.
+  Widget _buildScrollBody() {
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF211A15),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF2A211C), width: 1),
+              ),
+              child: TextField(
+                controller: _searchController,
+                onChanged: _filterChannels,
+                style: const TextStyle(color: Color(0xFFF5F1EA), fontSize: 14),
+                decoration: const InputDecoration(
+                  hintText: 'Pesquisar canal...',
+                  hintStyle: TextStyle(color: Color(0xFF7C6E61)),
+                  prefixIcon: Icon(Icons.search, color: Color(0xFFFF8A00)),
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: OpenChannelsRow(
+            channels: _groups,
+            onTap: _selectChannel,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: MoviesCarousel(
+            programs: _nowPlaying,
+            onTap: _onMovieCarouselTap,
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+          sliver: loadingChannels
+              ? const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(
+                      child:
+                          CircularProgressIndicator(color: Color(0xFFFF6D1A)),
+                    ),
+                  ),
+                )
+              : _filteredGroups.isEmpty
+                  ? const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(40),
+                        child: Center(
+                          child: Text(
+                            'Nenhum canal encontrado',
+                            style: TextStyle(color: Color(0xFFB9A995)),
+                          ),
+                        ),
+                      ),
+                    )
+                  : SliverGrid(
+                      gridDelegate:
+                          SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount:
+                            MediaQuery.sizeOf(context).width < 700 ? 2 : 3,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 1.4,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (ctx, i) {
+                          final group = _filteredGroups[i];
+                          final streamId = group.selectedStreamId;
+                          final isFavorite = favoriteIds.contains(streamId);
+                          final isAdult =
+                              AdultFilter.isAdult(group.displayName);
+                          return _buildChannelCard(
+                            group,
+                            isFavorite,
+                            isAdult,
+                            i,
+                          );
+                        },
+                        childCount: _filteredGroups.length,
+                      ),
+                    ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChannelCard(
+    ChannelGroup group,
+    bool isFavorite,
+    bool isAdult,
+    int index,
+  ) {
+    // Reaproveita o ChannelCard existente
+    return ChannelCard(
+      group: group,
+      isFavorite: isFavorite,
+      showLiveBadge: !isAdult,
+      onTap: () => _selectChannel(group, index),
+      onToggleFavorite: () async {
+        await FavoritesService.toggleFavorite('live', group.selectedStreamId);
+        await _loadFavorites();
+      },
+      onShowVersions: group.versions.length > 1
+          ? () => _showVersions(context, group)
+          : null,
+    );
+  }
+
+  void _showVersions(BuildContext context, ChannelGroup group) {
+    // Reaproveita o bottom sheet do ChannelList? Aqui faz inline simples.
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF16110D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final version in group.versions)
+              ListTile(
+                leading: Icon(
+                  version['stream_id'] == group.selectedStreamId
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  color: version['stream_id'] == group.selectedStreamId
+                      ? const Color(0xFFFF6D1A)
+                      : const Color(0xFF7C6E61),
+                ),
+                title: Text(
+                  version['name']?.toString() ?? '',
+                  style: const TextStyle(color: Color(0xFFF5F1EA)),
+                ),
+                selected: version['stream_id'] == group.selectedStreamId,
+                selectedTileColor:
+                    const Color(0xFFFF8A00).withValues(alpha: 0.12),
+                onTap: () {
+                  final streamId = version['stream_id'].toString();
+                  Navigator.pop(sheetContext);
+                  _onResolutionChanged(group, streamId);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
+

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:iptv_player/features/live_tv/screens/live_tv_screen.dart';
 import 'package:iptv_player/features/movies/screens/movies_screen.dart';
 import 'package:iptv_player/features/series/screens/series_screen.dart';
@@ -52,10 +52,10 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
 
   Widget _buildTvSidebar() {
     const items = <({IconData icon, String label})>[
-      (icon: Icons.home, label: 'Início'),
+      (icon: Icons.home, label: 'InÃ­cio'),
       (icon: Icons.live_tv, label: 'Ao Vivo'),
       (icon: Icons.movie, label: 'Filmes'),
-      (icon: Icons.video_library, label: 'Séries'),
+      (icon: Icons.video_library, label: 'SÃ©ries'),
       (icon: Icons.sports_soccer, label: 'Futebol'),
       (icon: Icons.calendar_today, label: 'Guia'),
       (icon: Icons.settings, label: 'Ajustes'),
@@ -122,41 +122,48 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final content = OverscanPadding(
-      child: IndexedStack(
-        index: _currentIndex,
-        children: [
-          HomeScreen(
-              server: widget.server,
-              username: widget.username,
-              password: widget.password),
-          LiveTvScreen(
-              server: widget.server,
-              username: widget.username,
-              password: widget.password),
-          MoviesScreen(
-              server: widget.server,
-              username: widget.username,
-              password: widget.password),
-          SeriesScreen(
-              server: widget.server,
-              username: widget.username,
-              password: widget.password),
-          FutebolHojeScreen(
-              server: widget.server,
-              username: widget.username,
-              password: widget.password),
-          EpgScreen(
-              server: widget.server,
-              username: widget.username,
-              password: widget.password),
-          SettingsScreen(
-              server: widget.server,
-              username: widget.username,
-              password: widget.password),
-        ],
-      ),
+    final stack = IndexedStack(
+      index: _currentIndex,
+      children: [
+        HomeScreen(
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+        ),
+        LiveTvScreen(
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+        ),
+        MoviesScreen(
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+        ),
+        SeriesScreen(
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+        ),
+        FutebolHojeScreen(
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+        ),
+        EpgScreen(
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+        ),
+        SettingsScreen(
+          server: widget.server,
+          username: widget.username,
+          password: widget.password,
+        ),
+      ],
     );
+
+    final content = TvDetector.isTv ? OverscanPadding(child: stack) : stack;
 
     return Scaffold(
       backgroundColor: const Color(0xFF070503),
@@ -193,11 +200,11 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
                 elevation: 0,
                 type: BottomNavigationBarType.fixed,
                 currentIndex: _currentIndex,
-                selectedItemColor: Color(0xFFFF6D1A),
-                unselectedItemColor: Color(0xFF7C6E61),
-                selectedFontSize: 10, // FONTE MENOR PARA CABER NO CELULAR
+                selectedItemColor: const Color(0xFFFF6D1A),
+                unselectedItemColor: const Color(0xFF7C6E61),
+                selectedFontSize: 10,
                 unselectedFontSize: 10,
-                iconSize: 22, // ÍCONES LEVEMENTE MENORES
+                iconSize: 22,
                 onTap: (index) {
                   setState(() {
                     _currentIndex = index;
@@ -225,3 +232,4 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
     );
   }
 }
+

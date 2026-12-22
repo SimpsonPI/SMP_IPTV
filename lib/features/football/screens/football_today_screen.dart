@@ -230,7 +230,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
               children: [
                 // Data + hora
                 SizedBox(
-                  width: 90,
+                  width: MediaQuery.sizeOf(context).width < 700 ? 60 : 90,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -385,3 +385,4 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
     return days[d.weekday - 1];
   }
 }
+

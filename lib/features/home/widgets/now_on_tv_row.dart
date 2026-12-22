@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../../../core/widgets/auto_scroll_row.dart';
 import '../../../core/widgets/focusable_card.dart';
 import '../../../core/widgets/section_header.dart';
@@ -173,3 +173,4 @@ class NowOnTvRow extends StatelessWidget {
     return (elapsed / total).clamp(0.0, 1.0);
   }
 }
+
