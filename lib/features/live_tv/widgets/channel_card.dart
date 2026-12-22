@@ -26,6 +26,7 @@ class ChannelCard extends StatelessWidget {
   static const _textPrimary = Color(0xFFF5F1EA);
   static const _textSecondary = Color(0xFFB9A995);
   static const _textMuted = Color(0xFF7C6E61);
+  static const _border = Color(0xFF2A211C);
 
   @override
   Widget build(BuildContext context) {
@@ -46,161 +47,152 @@ class ChannelCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: _surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF2A211C), width: 1),
+          border: Border.all(color: _border, width: 1),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Row(
           children: [
-            Expanded(
-              flex: 4,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Container(
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF16110D),
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(12),
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
+            // Logo à esquerda
+            ClipRRect(
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(12),
+              ),
+              child: Container(
+                width: 96,
+                height: double.infinity,
+                color: const Color(0xFF16110D),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(6),
                       child: group.icon == null || group.icon!.isEmpty
-                          ? const Icon(Icons.tv, color: _textMuted, size: 36)
+                          ? const Icon(Icons.tv, color: _textMuted, size: 32)
                           : Image.network(
                               group.icon!,
                               fit: BoxFit.contain,
                               errorBuilder: (_, __, ___) => const Icon(
                                 Icons.tv,
                                 color: _textMuted,
-                                size: 36,
+                                size: 32,
                               ),
                             ),
                     ),
-                  ),
-                  if (showLiveBadge)
-                    Positioned(
-                      top: 6,
-                      left: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE53935),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: const Text(
-                          'AO VIVO',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 7,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (hasVersions)
-                    Positioned(
-                      top: 4,
-                      right: 4,
-                      child: TvFocusable(
-                        onTap: onShowVersions ?? () {},
+                    if (showLiveBadge)
+                      Positioned(
+                        top: 4,
+                        left: 4,
                         child: Container(
-                          padding: const EdgeInsets.all(3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 1,
+                          ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(5),
+                            color: const Color(0xFFE53935),
+                            borderRadius: BorderRadius.circular(3),
                           ),
-                          child: const Icon(
-                            Icons.hd_outlined,
-                            color: _textSecondary,
-                            size: 13,
+                          child: const Text(
+                            'AO VIVO',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 6,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  Positioned(
-                    bottom: 4,
-                    right: 4,
-                    child: TvFocusable(
-                      onTap: onToggleFavorite,
-                      child: Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Icon(
-                          isFavorite ? Icons.star : Icons.star_border,
-                          color: isFavorite ? _orangeSoft : _textSecondary,
-                          size: 14,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-              child: Text(
-                group.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _textPrimary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (versionName.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-                child: Text(
-                  versionName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: _textMuted, fontSize: 9),
-                ),
-              ),
-            if (hasEpg)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      epgTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _textSecondary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: epgProgress.clamp(0.0, 1.0).toDouble(),
-                        color: _orange,
-                        backgroundColor: const Color(0xFF2A211C),
-                        minHeight: 2,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$epgStart - $epgEnd',
-                      style: const TextStyle(color: _textMuted, fontSize: 8),
-                    ),
                   ],
                 ),
               ),
+            ),
+            // Info à direita
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            group.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: _textPrimary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (hasVersions)
+                          TvFocusable(
+                            onTap: onShowVersions ?? () {},
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 4),
+                              child: Icon(
+                                Icons.hd_outlined,
+                                color: _textSecondary,
+                                size: 13,
+                              ),
+                            ),
+                          ),
+                        TvFocusable(
+                          onTap: onToggleFavorite,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: Icon(
+                              isFavorite ? Icons.star : Icons.star_border,
+                              color: isFavorite ? _orangeSoft : _textSecondary,
+                              size: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (versionName.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Text(
+                          versionName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              const TextStyle(color: _textMuted, fontSize: 8),
+                        ),
+                      ),
+                    if (hasEpg) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        epgTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _textSecondary,
+                          fontSize: 9,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(2),
+                        child: LinearProgressIndicator(
+                          value: epgProgress.clamp(0.0, 1.0).toDouble(),
+                          color: _orange,
+                          backgroundColor: const Color(0xFF2A211C),
+                          minHeight: 2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$epgStart - $epgEnd',
+                        style: const TextStyle(color: _textMuted, fontSize: 8),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

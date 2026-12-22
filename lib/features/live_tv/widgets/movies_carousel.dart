@@ -3,7 +3,7 @@ import 'package:iptv_player/core/widgets/focusable_card.dart';
 import 'package:iptv_player/core/widgets/section_header.dart';
 
 class MoviesCarousel extends StatelessWidget {
-  /// Cada item: { 'channelName', 'programTitle', 'programImage', 'progress', 'streamId' }
+  /// Cada item: { 'channelName', 'programTitle', 'programImage', 'progress', 'streamId', 'channelLogo' }
   final List<Map<String, dynamic>> programs;
   final ValueChanged<Map<String, dynamic>> onTap;
 
@@ -33,6 +33,7 @@ class MoviesCarousel extends StatelessWidget {
               final channelName = item['channelName']?.toString() ?? '';
               final programTitle = item['programTitle']?.toString() ?? '';
               final programImage = item['programImage']?.toString() ?? '';
+              final channelLogo = item['channelLogo']?.toString() ?? '';
               final progress = (item['progress'] as num?)?.toDouble() ?? 0.0;
 
               return FocusableCard(
@@ -46,13 +47,7 @@ class MoviesCarousel extends StatelessWidget {
                   children: [
                     Expanded(
                       flex: 5,
-                      child: programImage.isNotEmpty
-                          ? Image.network(
-                              programImage,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => _placeholder(),
-                            )
-                          : _placeholder(),
+                      child: _buildImage(programImage, channelLogo),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
@@ -105,13 +100,46 @@ class MoviesCarousel extends StatelessWidget {
     );
   }
 
-  Widget _placeholder() {
+  Widget _buildImage(String programImage, String channelLogo) {
+    // 1) imagem do EPG (cartaz do filme)
+    if (programImage.isNotEmpty) {
+      return Image.network(
+        programImage,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _fallback(channelLogo),
+      );
+    }
+    // 2) fallback: logo do canal
+    return _fallback(channelLogo);
+  }
+
+  Widget _fallback(String channelLogo) {
+    if (channelLogo.isNotEmpty) {
+      return Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF16110D),
+        ),
+        child: Image.network(
+          channelLogo,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => _gradientPlaceholder(),
+        ),
+      );
+    }
+    return _gradientPlaceholder();
+  }
+
+  Widget _gradientPlaceholder() {
     return Container(
-      color: const Color(0xFF16110D),
-      child: const Icon(
-        Icons.movie,
-        color: Colors.white54,
-        size: 42,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF211A15), Color(0xFF16110D)],
+        ),
+      ),
+      child: const Center(
+        child: Icon(Icons.movie_outlined, color: Color(0xFF7C6E61), size: 42),
       ),
     );
   }
