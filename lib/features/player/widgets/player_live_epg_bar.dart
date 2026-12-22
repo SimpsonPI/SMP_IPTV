@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
@@ -13,156 +14,258 @@ class PlayerLiveEpgBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (programs.isEmpty) {
-      return const SizedBox.shrink();
-    }
+    if (programs.isEmpty) return const SizedBox.shrink();
 
-    final sortedPrograms = List<EpgProgramItem>.of(programs)
+    final sorted = List<EpgProgramItem>.of(programs)
       ..sort((a, b) => a.start.compareTo(b.start));
     final now = DateTime.now();
-    final current = sortedPrograms.firstWhere(
-      (program) => now.isAfter(program.start) && now.isBefore(program.stop),
-      orElse: () => sortedPrograms.first,
+    final current = sorted.firstWhere(
+      (p) => now.isAfter(p.start) && now.isBefore(p.stop),
+      orElse: () => sorted.first,
     );
-    String formatTime(DateTime dateTime) =>
-        '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
-    final indexOfCurrent = sortedPrograms.indexOf(current);
+    final idx = sorted.indexOf(current);
+    final next = (idx + 1 < sorted.length) ? sorted[idx + 1] : null;
+
+    String fmt(DateTime d) =>
+        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
     final total = current.stop.difference(current.start).inSeconds;
     final elapsed = now.difference(current.start).inSeconds;
     final progress =
         total > 0 ? (elapsed / total).clamp(0.0, 1.0).toDouble() : 0.0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                current.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.55),
+            border: Border(
+              top: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
             ),
-            const SizedBox(width: 8),
-            Text(
-              '${formatTime(current.start)} – ${formatTime(current.stop)}',
-              style: const TextStyle(
-                color: Colors.deepOrange,
-                fontSize: 11,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        LinearProgressIndicator(
-          value: progress,
-          backgroundColor: Colors.white24,
-          color: accentColor,
-          minHeight: 4,
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 88,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: sortedPrograms.length > 12 ? 12 : sortedPrograms.length,
-            itemBuilder: (context, index) {
-              final program = sortedPrograms[index];
-              final isNow =
-                  now.isAfter(program.start) && now.isBefore(program.stop);
-              final isNext = !isNow && index == indexOfCurrent + 1;
-              final statusLabel =
-                  isNow ? 'AGORA' : (isNext ? 'A SEGUIR' : 'MAIS TARDE');
-              final extra = isNow
-                  ? '${program.stop.difference(now).inMinutes} min restantes'
-                  : isNext
-                      ? 'em ${program.start.difference(now).inMinutes} min'
-                      : '';
-
-              return Container(
-                width: 150,
-                margin: const EdgeInsets.only(right: 6),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: isNow
-                      ? const Color(0xFF7A3A00)
-                      : (isNext
-                          ? const Color(0xFF5F2E00)
-                          : const Color(0xFF4A2500)),
-                  borderRadius: BorderRadius.circular(8),
-                  border: isNow
-                      ? Border.all(color: Colors.deepOrange, width: 2)
-                      : isNext
-                          ? Border.all(
-                              color: Colors.deepOrange.withValues(alpha: 0.55),
-                              width: 1.5,
-                            )
-                          : Border.all(color: Colors.white12, width: 1),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Faixa "Você está assistindo / A seguir"
+              Row(
+                children: [
+                  Expanded(
+                    child: Row(
                       children: [
-                        Expanded(
-                          child: Text(
-                            statusLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: accentColor,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            'AGORA',
                             style: TextStyle(
-                              color: isNow ? Colors.deepOrange : Colors.white70,
+                              color: Colors.white,
                               fontSize: 9,
                               fontWeight: FontWeight.bold,
+                              letterSpacing: 0.6,
                             ),
                           ),
                         ),
-                        Text(
-                          formatTime(program.start),
-                          style: const TextStyle(
-                            color: Colors.deepOrange,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text(
+                                'Você está assistindo',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 10,
+                                ),
+                              ),
+                              Text(
+                                current.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      program.title,
-                      maxLines: 2,
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        const Text(
+                          'A seguir:',
+                          style: TextStyle(
+                            color: Colors.deepOrange,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            next?.title ?? '—',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              // Título + horário
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      current.title,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: isNow ? FontWeight.bold : FontWeight.normal,
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                    if (extra.isNotEmpty)
-                      Text(
-                        extra,
-                        style: const TextStyle(
-                          color: Colors.white54,
-                          fontSize: 9,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${fmt(current.start)} – ${fmt(current.stop)}',
+                    style: const TextStyle(
+                      color: Colors.deepOrange,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  backgroundColor: Colors.white24,
+                  color: accentColor,
+                  minHeight: 3,
+                ),
+              ),
+              const SizedBox(height: 10),
+              // Lista horizontal translúcida
+              SizedBox(
+                height: 78,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: sorted.length > 12 ? 12 : sorted.length,
+                  itemBuilder: (context, i) {
+                    final p = sorted[i];
+                    final isNow = now.isAfter(p.start) && now.isBefore(p.stop);
+                    final isNext = !isNow && i == idx + 1;
+                    final label =
+                        isNow ? 'AGORA' : (isNext ? 'A SEGUIR' : 'MAIS TARDE');
+                    final extra = isNow
+                        ? '${p.stop.difference(now).inMinutes} min restantes'
+                        : isNext
+                            ? 'em ${p.start.difference(now).inMinutes} min'
+                            : '';
+
+                    return Container(
+                      width: 140,
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: isNow
+                            ? accentColor.withValues(alpha: 0.28)
+                            : Colors.white.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isNow
+                              ? accentColor
+                              : Colors.white.withValues(alpha: 0.10),
+                          width: isNow ? 1.5 : 1,
                         ),
                       ),
-                  ],
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isNow ? accentColor : Colors.white70,
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                fmt(p.start),
+                                style: TextStyle(
+                                  color: isNow ? accentColor : Colors.white54,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            p.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight:
+                                  isNow ? FontWeight.w600 : FontWeight.w400,
+                            ),
+                          ),
+                          if (extra.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                extra,
+                                style: const TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 8,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
