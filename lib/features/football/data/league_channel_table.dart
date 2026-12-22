@@ -1,15 +1,15 @@
 class LeagueChannelTable {
   static const Map<String, List<String>> channelsByLeague = {
-    'laliga': ['CazéTV', 'SportyNet'],
-    'la liga': ['CazéTV', 'SportyNet'],
+    'laliga': ['CazeTV', 'SportyNet'],
+    'la liga': ['CazeTV', 'SportyNet'],
     'premierleague': ['ESPN', 'Disney+'],
     'premier league': ['ESPN', 'Disney+'],
     'brasileirao': ['Premiere', 'Globo', 'SporTV'],
     'serieaitaliana': ['ESPN', 'Disney+'],
     'seriea': ['ESPN', 'Disney+'],
-    'bundesliga': ['CazéTV', 'SporTV', 'SportyNet'],
-    'ligue1': ['CazéTV', 'SportyNet'],
-    'ligue 1': ['CazéTV', 'SportyNet'],
+    'bundesliga': ['CazeTV', 'SporTV', 'SportyNet'],
+    'ligue1': ['CazeTV', 'SportyNet'],
+    'ligue 1': ['CazeTV', 'SportyNet'],
     'championsleague': ['TNT', 'ESPN', 'SBT'],
     'libertadores': ['ESPN', 'Paramount+'],
     'sulamericana': ['ESPN', 'Paramount+'],
@@ -18,8 +18,8 @@ class LeagueChannelTable {
   };
 
   static const Map<String, List<String>> channelsByTeam = {
-    'barcelona': ['CazéTV'],
-    'realmadrid': ['CazéTV'],
+    'barcelona': ['CazeTV'],
+    'realmadrid': ['CazeTV'],
     'flamengo': ['Premiere', 'Globo'],
   };
 
@@ -38,7 +38,6 @@ class LeagueChannelTable {
         break;
       }
     }
-
     for (final team in [homeTeam, awayTeam]) {
       final normalizedTeam = _normalize(team);
       if (normalizedTeam.isEmpty) continue;
@@ -51,14 +50,11 @@ class LeagueChannelTable {
         }
       }
     }
-
     return candidates.values.toList();
   }
 
   static void _addCandidates(
-    Map<String, String> candidates,
-    List<String> names,
-  ) {
+      Map<String, String> candidates, List<String> names) {
     for (final name in names) {
       candidates.putIfAbsent(_normalize(name), () => name);
     }
@@ -66,8 +62,8 @@ class LeagueChannelTable {
 
   static String _normalize(String value) {
     var normalized = value.toLowerCase();
-    const withDia = 'àáâãäåòóôõöøèéêëçìíîïùúûüÿñ';
-    const withoutDia = 'aaaaaaooooooeeeeciiiiuuuuyn';
+    const withDia = 'áàâãäéèêëíìîïóòôõöúùûüçñ';
+    const withoutDia = 'aaaaaeeeeiiiiooooouuuucn';
     for (var i = 0; i < withDia.length; i++) {
       normalized = normalized.replaceAll(withDia[i], withoutDia[i]);
     }
