@@ -285,7 +285,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (directUrl != null && directUrl.isNotEmpty) return [directUrl];
 
     final base =
-        '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId';
+        '${widget.server}/${widget.isLive ? 'live' : 'movie'}/${widget.username}/${widget.password}/$_currentStreamId';
     return _preferHlsFirst
         ? ['$base.m3u8', '$base.ts']
         : ['$base.ts', '$base.m3u8'];
