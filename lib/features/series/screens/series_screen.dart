@@ -55,6 +55,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
     if (mounted) setState(() => favoriteIds = favs);
   }
 
+  Future<void> _toggleFavorite(String id) async {
+    await FavoritesService.toggleFavorite('series', id);
+    await _loadFavorites();
+  }
 
   Future<void> _loadCategories() async {
     final res = await http.get(Uri.parse(
@@ -127,113 +131,134 @@ class _SeriesScreenState extends State<SeriesScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.85,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        builder: (_, controller) {
+      builder: (_) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final isFav = favoriteIds.contains(seriesId);
           final plot = info['plot']?.toString() ?? '';
           final cast = info['cast']?.toString() ?? '';
           final genre = info['genre']?.toString() ?? '';
           final releaseDate = info['release_date']?.toString() ?? '';
-          return Container(
-            decoration: const BoxDecoration(
-              color: panel,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: ListView(
-              controller: controller,
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  s['name']?.toString() ?? '',
-                  style: const TextStyle(
-                    color: primaryText,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (releaseDate.isNotEmpty)
-                  Text('Ano: $releaseDate',
-                      style:
-                          const TextStyle(color: secondaryText, fontSize: 12)),
-                if (genre.isNotEmpty)
-                  Text('GÃªnero: $genre',
-                      style:
-                          const TextStyle(color: secondaryText, fontSize: 12)),
-                const SizedBox(height: 12),
-                if (plot.isNotEmpty) ...[
-                  const Text('Sinopse',
-                      style: TextStyle(
-                          color: primaryText,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
-                  Text(plot,
-                      style: const TextStyle(
-                          color: secondaryText, fontSize: 13, height: 1.4)),
-                  const SizedBox(height: 12),
-                ],
-                if (cast.isNotEmpty) ...[
-                  const Text('Elenco',
-                      style: TextStyle(
-                          color: primaryText,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
-                  Text(cast,
-                      style:
-                          const TextStyle(color: secondaryText, fontSize: 13)),
-                  const SizedBox(height: 16),
-                ],
-                ...episodes.entries.map((seasonEntry) {
-                  final season = seasonEntry.key;
-                  final eps = seasonEntry.value as List;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          return DraggableScrollableSheet(
+            initialChildSize: 0.85,
+            minChildSize: 0.5,
+            maxChildSize: 0.95,
+            builder: (_, controller) => Container(
+              decoration: const BoxDecoration(
+                color: panel,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: ListView(
+                controller: controller,
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Row(
                     children: [
-                      Text('Temporada $season',
+                      Expanded(
+                        child: Text(
+                          s['name']?.toString() ?? '',
                           style: const TextStyle(
-                              color: orange,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      ...eps.map((ep) {
-                        final epTitle = ep['title']?.toString() ?? 'EpisÃ³dio';
-                        final epNum = ep['episode_num']?.toString() ?? '';
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.play_circle_outline,
-                              color: orange),
-                          title: Text('$epNum. $epTitle',
-                              style: const TextStyle(
-                                  color: primaryText, fontSize: 13)),
-                          onTap: () {
-                            Navigator.pop(context);
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PlayerScreen(
-                                  channelName: '${s['name']} - $epTitle',
-                                  server: widget.server,
-                                  username: widget.username,
-                                  password: widget.password,
-                                  streamId: ep['id']?.toString() ?? '',
-                                  directUrl:
-                                      '${widget.server}/series/${widget.username}/${widget.password}/${ep['id']}.${ep['container_extension'] ?? 'mp4'}',
-                                  isLive: false,
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      }),
+                            color: primaryText,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () async {
+                          await _toggleFavorite(seriesId);
+                          setSheetState(() {});
+                        },
+                        icon: Icon(
+                          isFav ? Icons.star : Icons.star_border,
+                          color:
+                              isFav ? const Color(0xFFFF8A00) : secondaryText,
+                          size: 26,
+                        ),
+                      ),
                     ],
-                  );
-                }),
-              ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (releaseDate.isNotEmpty)
+                    Text('Ano: $releaseDate',
+                        style: const TextStyle(
+                            color: secondaryText, fontSize: 12)),
+                  if (genre.isNotEmpty)
+                    Text('Gênero: $genre',
+                        style: const TextStyle(
+                            color: secondaryText, fontSize: 12)),
+                  const SizedBox(height: 12),
+                  if (plot.isNotEmpty) ...[
+                    const Text('Sinopse',
+                        style: TextStyle(
+                            color: primaryText,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(plot,
+                        style: const TextStyle(
+                            color: secondaryText, fontSize: 13, height: 1.4)),
+                    const SizedBox(height: 12),
+                  ],
+                  if (cast.isNotEmpty) ...[
+                    const Text('Elenco',
+                        style: TextStyle(
+                            color: primaryText,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(cast,
+                        style: const TextStyle(
+                            color: secondaryText, fontSize: 13)),
+                    const SizedBox(height: 16),
+                  ],
+                  ...episodes.entries.map((seasonEntry) {
+                    final season = seasonEntry.key;
+                    final eps = seasonEntry.value as List;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Temporada $season',
+                            style: const TextStyle(
+                                color: orange,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 6),
+                        ...eps.map((ep) {
+                          final epTitle = ep['title']?.toString() ?? 'Episódio';
+                          final epNum = ep['episode_num']?.toString() ?? '';
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.play_circle_outline,
+                                color: orange),
+                            title: Text('$epNum. $epTitle',
+                                style: const TextStyle(
+                                    color: primaryText, fontSize: 13)),
+                            onTap: () {
+                              Navigator.pop(context);
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PlayerScreen(
+                                    channelName: '${s['name']} - $epTitle',
+                                    server: widget.server,
+                                    username: widget.username,
+                                    password: widget.password,
+                                    streamId: ep['id']?.toString() ?? '',
+                                    directUrl:
+                                        '${widget.server}/series/${widget.username}/${widget.password}/${ep['id']}.${ep['container_extension'] ?? 'mp4'}',
+                                    isLive: false,
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        }),
+                      ],
+                    );
+                  }),
+                ],
+              ),
             ),
           );
         },
@@ -253,7 +278,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
               child: Row(
                 children: [
                   const Text(
-                    'SÃ©ries',
+                    'Séries',
                     style: TextStyle(
                       color: primaryText,
                       fontSize: 22,
@@ -282,7 +307,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                   onChanged: _filterSeries,
                   style: const TextStyle(color: primaryText, fontSize: 14),
                   decoration: const InputDecoration(
-                    hintText: 'Pesquisar sÃ©rie...',
+                    hintText: 'Pesquisar série...',
                     hintStyle: TextStyle(color: disabledText),
                     prefixIcon: Icon(Icons.search, color: orange),
                     border: InputBorder.none,
@@ -368,7 +393,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 const Text(
-                                  'Todas as sÃ©ries',
+                                  'Todas as séries',
                                   style: TextStyle(
                                     color: primaryText,
                                     fontSize: 16,
@@ -411,6 +436,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
   Widget _buildSeriesCard(Map<String, dynamic> s) {
     final name = s['name']?.toString() ?? '';
     final poster = s['cover']?.toString() ?? s['stream_icon']?.toString() ?? '';
+    final id = (s['series_id'] ?? s['num'] ?? '').toString();
+    final isFav = favoriteIds.contains(id);
     return TvFocusable(
       onTap: () => _showSeriesDetails(s),
       child: Container(
@@ -423,17 +450,42 @@ class _SeriesScreenState extends State<SeriesScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(10)),
-                child: poster.isNotEmpty
-                    ? Image.network(
-                        poster,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            const Icon(Icons.tv, color: disabledText),
-                      )
-                    : const Icon(Icons.tv, color: disabledText),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(10)),
+                    child: poster.isNotEmpty
+                        ? Image.network(
+                            poster,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.tv, color: disabledText),
+                          )
+                        : const Icon(Icons.tv, color: disabledText),
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: TvFocusable(
+                      onTap: () => _toggleFavorite(id),
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(
+                          isFav ? Icons.star : Icons.star_border,
+                          color:
+                              isFav ? const Color(0xFFFF8A00) : Colors.white70,
+                          size: 16,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -456,6 +508,3 @@ class _SeriesScreenState extends State<SeriesScreen> {
     );
   }
 }
-
-
-

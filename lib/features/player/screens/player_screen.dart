@@ -102,6 +102,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _initBrightness();
     HardwareKeyboard.instance.addHandler(_handleKey);
     _resetAutohideTimer();
+    unawaited(_loadLiveEpg());
 
     player.stream.buffering.listen((buffering) {
       if (!mounted) return;
@@ -172,7 +173,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _syncCurrentIndexToPlaylist() {
     final groups = _groupedPlaylist();
-    if (groups.isEmpty) return;
+    if (groups.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nenhuma opção de resolução disponível.'),
+        ),
+      );
+      return;
+    }
     final currentIndex = groups.indexWhere(
       (group) => group.versions.any(
         (version) => version['stream_id']?.toString() == _currentStreamId,
@@ -278,6 +286,64 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _applyLiveTuning();
     if (!mounted) return;
     await _abrirCandidato(0);
+  }
+
+  void _showResolutionSheet() {
+    final groups = _groupedPlaylist();
+    if (groups.isEmpty) return;
+    final group = groups.firstWhere(
+      (g) => g.versions.any(
+        (v) => v['stream_id']?.toString() == _currentStreamId,
+      ),
+      orElse: () => groups.first,
+    );
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF16110D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final version in group.versions)
+              ListTile(
+                leading: Icon(
+                  version['stream_id']?.toString() == _currentStreamId
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off,
+                  color: version['stream_id']?.toString() == _currentStreamId
+                      ? const Color(0xFFFF6D1A)
+                      : const Color(0xFF7C6E61),
+                ),
+                title: Text(
+                  version['name']?.toString() ?? '',
+                  style: const TextStyle(color: Color(0xFFF5F1EA)),
+                ),
+                selected: version['stream_id']?.toString() == _currentStreamId,
+                selectedTileColor:
+                    const Color(0xFFFF8A00).withValues(alpha: 0.12),
+                onTap: () {
+                  final streamId = version['stream_id'].toString();
+                  Navigator.pop(sheetContext);
+                  _selectResolution(streamId);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _selectResolution(String streamId) {
+    if (streamId == _currentStreamId) return;
+    setState(() {
+      _currentStreamId = streamId;
+      _currentDirectUrl = null;
+    });
+    _candidateUrls = _buildCandidates();
+    _abrirCandidato(0);
   }
 
   List<String> _buildCandidates() {
@@ -400,12 +466,43 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   String? _currentEpgChannelId() {
-    final playlist = _playlistMapsForGroups(_groupedPlaylist());
-    if (_currentIndex >= 0 && _currentIndex < playlist.length) {
-      final ch = playlist[_currentIndex];
-      final id = ch['epg_channel_id']?.toString();
-      if (id != null && id.isNotEmpty) return id;
+    final playlist = widget.playlist;
+
+    if (playlist == null) return null;
+
+    for (final item in playlist) {
+      if (item is! Map) continue;
+
+      final versions = item['versions'];
+
+      if (versions is List) {
+        for (final version in versions) {
+          if (version is! Map) continue;
+
+          final id = version['stream_id']?.toString();
+
+          if (id == _currentStreamId) {
+            final raw = version['raw'];
+            final epgId = raw is Map
+                ? raw['epg_channel_id']?.toString().trim()
+                : version['epg_channel_id']?.toString().trim();
+
+            if (epgId != null && epgId.isNotEmpty) {
+              return epgId;
+            }
+          }
+        }
+      } else {
+        if (item['stream_id']?.toString() == _currentStreamId) {
+          final epgId = item['epg_channel_id']?.toString().trim();
+
+          if (epgId != null && epgId.isNotEmpty) {
+            return epgId;
+          }
+        }
+      }
     }
+
     return null;
   }
 
@@ -435,6 +532,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         channelName: _currentChannelName(),
       );
     }
+    debugPrint(
+      '[EPG DIAGNOSTICO] '
+      'canal=${_currentChannelName()} | '
+      'streamId=$streamId | '
+      'epgId=${_currentEpgChannelId()} | '
+      'programas=${programs.length}',
+    );
     if (!mounted || streamId != _currentStreamId) return;
     setState(() => _liveEpgPrograms = programs);
     if (_liveEpgPrograms.isNotEmpty) {
@@ -454,6 +558,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+// ignore: unused_element
   Future<Map<String, EpgProgramItem?>> _buildEpgMapForPlaylist() async {
     final playlist = _playlistMapsForGroups(_groupedPlaylist());
     if (playlist.isEmpty) return {};
@@ -732,9 +837,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _showPlaylistBottomSheet() async {
     final playlist = _playlistMapsForGroups(_groupedPlaylist());
     if (playlist.isEmpty) return;
-    final epgMap = widget.isLive
-        ? await _buildEpgMapForPlaylist()
-        : <String, EpgProgramItem?>{};
+    final epgMap = <String, EpgProgramItem?>{};
     if (!mounted) return;
     showModalBottomSheet(
       context: context,
@@ -896,10 +999,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               if (_controlsVisible) ...[
                 PlayerTopBar(
                   title: titulo,
-                  onSwitchTabTap: _showSwitchTabSheet,
                   onBack: () => Navigator.of(context).pop(),
-                  onChannelsTap:
-                      widget.isLive ? _showPlaylistBottomSheet : null,
                 ),
                 if (_showEpgToast && _epgToastProgram != null)
                   Positioned(
@@ -963,6 +1063,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 PlayerControls(
                   isLive: widget.isLive,
                   livePrograms: widget.isLive ? _liveEpgPrograms : const [],
+                  onSwitchTabTap: _showSwitchTabSheet,
+                  onChannelsTap:
+                      widget.isLive ? _showPlaylistBottomSheet : null,
+                  onResolutionTap: widget.isLive ? _showResolutionSheet : null,
                   isPlaying: player.state.playing,
                   currentPosition: _currentPosition,
                   duration: _duration,
@@ -1017,4 +1121,3 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 }
-

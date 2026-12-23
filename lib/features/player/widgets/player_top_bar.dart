@@ -1,28 +1,23 @@
-import 'dart:ui';
+﻿import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
 
-/// Barra superior do player: botão de voltar + título do canal/filme.
-/// Retorna um `Positioned` já pronto para entrar direto no Stack.
 class PlayerTopBar extends StatelessWidget {
   final String title;
   final VoidCallback onBack;
-  final VoidCallback? onSwitchTabTap;
-  final VoidCallback? onChannelsTap;
 
   const PlayerTopBar({
     super.key,
     required this.title,
     required this.onBack,
-    this.onSwitchTabTap,
-    this.onChannelsTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final topInset = MediaQuery.of(context).padding.top;
     return Positioned(
-      top: 0,
+      top: topInset > 0 ? topInset : 12,
       left: 20,
       right: 20,
       child: SafeArea(
@@ -63,24 +58,10 @@ class PlayerTopBar extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (onSwitchTabTap != null)
-              IconButton(
-                icon: const Icon(Icons.dashboard, color: Colors.white),
-                tooltip: 'Ao Vivo / Filmes / Séries',
-                onPressed: onSwitchTabTap,
-              ),
-            if (onChannelsTap != null)
-              TvFocusable(
-                onTap: onChannelsTap!,
-                child: IconButton(
-                  icon: const Icon(Icons.list, color: Colors.white),
-                  tooltip: 'Canais',
-                  onPressed: onChannelsTap,
-                ),
-              ),
           ],
         ),
       ),
     );
   }
 }
+

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
@@ -17,6 +17,9 @@ class PlayerControls extends StatelessWidget {
   final VoidCallback onVolumeTap;
   final VoidCallback? onBrightnessTap;
   final ValueChanged<double> onSeek;
+  final VoidCallback? onSwitchTabTap;
+  final VoidCallback? onChannelsTap;
+  final VoidCallback? onResolutionTap;
 
   const PlayerControls({
     super.key,
@@ -31,6 +34,9 @@ class PlayerControls extends StatelessWidget {
     required this.onVolumeTap,
     this.onBrightnessTap,
     required this.onSeek,
+    this.onSwitchTabTap,
+    this.onChannelsTap,
+    this.onResolutionTap,
   });
 
   String _formatDuration(Duration d) {
@@ -38,8 +44,68 @@ class PlayerControls extends StatelessWidget {
     return "${twoDigits(d.inHours)}:${twoDigits(d.inMinutes.remainder(60))}:${twoDigits(d.inSeconds.remainder(60))}";
   }
 
+  void _showMoreSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF16110D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isLive && onResolutionTap != null)
+              ListTile(
+                leading:
+                    const Icon(Icons.hd_outlined, color: Color(0xFFFF6D1A)),
+                title: const Text('ResoluÃ§Ã£o (FHD/HD)',
+                    style: TextStyle(color: Color(0xFFF5F1EA))),
+                onTap: () {
+                  Navigator.pop(context);
+                  onResolutionTap!();
+                },
+              ),
+            if (isLive && onSwitchTabTap != null)
+              ListTile(
+                leading: const Icon(Icons.dashboard, color: Color(0xFFFF6D1A)),
+                title: const Text('Ao Vivo / Filmes / SÃ©ries',
+                    style: TextStyle(color: Color(0xFFF5F1EA))),
+                onTap: () {
+                  Navigator.pop(context);
+                  onSwitchTabTap!();
+                },
+              ),
+            if (isLive && onChannelsTap != null)
+              ListTile(
+                leading: const Icon(Icons.list, color: Color(0xFFFF6D1A)),
+                title: const Text('Canais',
+                    style: TextStyle(color: Color(0xFFF5F1EA))),
+                onTap: () {
+                  Navigator.pop(context);
+                  onChannelsTap!();
+                },
+              ),
+            if (onBrightnessTap != null)
+              ListTile(
+                leading:
+                    const Icon(Icons.brightness_6, color: Color(0xFFFF6D1A)),
+                title: const Text('Brilho',
+                    style: TextStyle(color: Color(0xFFF5F1EA))),
+                onTap: () {
+                  Navigator.pop(context);
+                  onBrightnessTap!();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isMobile = MediaQuery.sizeOf(context).width < 700;
     final maxMs =
         duration.inMilliseconds > 0 ? duration.inMilliseconds.toDouble() : 1.0;
 
@@ -171,13 +237,52 @@ class PlayerControls extends StatelessWidget {
                       onPressed: onVolumeTap,
                     ),
                   ),
-                  if (onBrightnessTap != null)
+                  if (!isMobile) ...[
+                    if (onBrightnessTap != null)
+                      TvFocusable(
+                        onTap: onBrightnessTap!,
+                        child: IconButton(
+                          icon: const Icon(Icons.brightness_6,
+                              color: Colors.white),
+                          onPressed: onBrightnessTap,
+                        ),
+                      ),
+                    if (isLive && onResolutionTap != null)
+                      TvFocusable(
+                        onTap: onResolutionTap!,
+                        child: IconButton(
+                          icon: const Icon(Icons.hd_outlined,
+                              color: Colors.white),
+                          tooltip: 'ResoluÃ§Ã£o',
+                          onPressed: onResolutionTap,
+                        ),
+                      ),
+                    if (isLive && onSwitchTabTap != null)
+                      TvFocusable(
+                        onTap: onSwitchTabTap!,
+                        child: IconButton(
+                          icon:
+                              const Icon(Icons.dashboard, color: Colors.white),
+                          tooltip: 'Ao Vivo / Filmes / SÃ©ries',
+                          onPressed: onSwitchTabTap,
+                        ),
+                      ),
+                    if (isLive && onChannelsTap != null)
+                      TvFocusable(
+                        onTap: onChannelsTap!,
+                        child: IconButton(
+                          icon: const Icon(Icons.list, color: Colors.white),
+                          tooltip: 'Canais',
+                          onPressed: onChannelsTap,
+                        ),
+                      ),
+                  ] else
                     TvFocusable(
-                      onTap: onBrightnessTap!,
+                      onTap: () => _showMoreSheet(context),
                       child: IconButton(
-                        icon:
-                            const Icon(Icons.brightness_6, color: Colors.white),
-                        onPressed: onBrightnessTap,
+                        icon: const Icon(Icons.more_vert, color: Colors.white),
+                        tooltip: 'Mais',
+                        onPressed: () => _showMoreSheet(context),
                       ),
                     ),
                 ],
@@ -189,3 +294,4 @@ class PlayerControls extends StatelessWidget {
     );
   }
 }
+

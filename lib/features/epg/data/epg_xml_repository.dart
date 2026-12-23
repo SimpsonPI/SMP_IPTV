@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +13,18 @@ import 'epg_xml_parser.dart';
 export 'epg_models.dart';
 
 class EpgXmlRepository {
+  static String _normalizeChannelName(String name) {
+    return name
+        .toLowerCase()
+        .trim()
+        .replaceAll(
+          RegExp(r'\s+(fhd|uhd|hd|sd|4k)$'),
+          '',
+        )
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
   static const Duration refreshInterval = Duration(minutes: 15);
   static const String backgroundTaskName = 'refresh-full-xmltv';
   static const String _backgroundTaskUniqueName = 'full-xmltv-refresh';
@@ -75,7 +87,7 @@ class EpgXmlRepository {
     _lastRefreshAttempt = DateTime.now();
     try {
       final prefs = await SharedPreferences.getInstance();
-      final server = prefs.getString('url') ?? prefs.getString('server') ?? '';
+      final server = prefs.getString('server') ?? prefs.getString('url') ?? '';
       final username = prefs.getString('username') ?? '';
       final password = prefs.getString('password') ?? '';
       if (server.isEmpty || username.isEmpty || password.isEmpty) {
@@ -200,9 +212,25 @@ class EpgXmlRepository {
       }
     }
 
-    if (channelName != null) {
-      final key = channelName.toLowerCase();
-      if (_cacheEpg!.containsKey(key)) return _cacheEpg![key]!;
+    if (channelName != null && channelName.trim().isNotEmpty) {
+      final key = channelName.toLowerCase().trim();
+
+      // Primeiro tenta correspondência exata.
+      if (_cacheEpg!.containsKey(key)) {
+        return _cacheEpg![key]!;
+      }
+
+      // Depois tenta correspondência normalizada.
+      final normalizedName = _normalizeChannelName(channelName);
+
+      final matches = _cacheEpg!.entries.where((entry) {
+        return _normalizeChannelName(entry.key) == normalizedName;
+      }).toList();
+
+      // Evita associar programação ao canal errado.
+      if (matches.length == 1) {
+        return matches.first.value;
+      }
     }
 
     return [];

@@ -367,11 +367,28 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   }
 
   void _selectChannel(ChannelGroup group, int index) {
-    final visibleGroups = _filteredGroups.any(
-      (item) => item.baseKey == group.baseKey,
-    )
-        ? _filteredGroups
-        : _groups;
+    String categoryOf(ChannelGroup g) {
+      for (final version in g.versions) {
+        final raw = version['raw'];
+        final categoryId = raw is Map
+            ? raw['category_id']?.toString()
+            : version['category_id']?.toString();
+
+        if (categoryId != null && categoryId.isNotEmpty) {
+          return categoryId;
+        }
+      }
+      return '';
+    }
+
+    final currentCategory = categoryOf(group);
+
+    final visibleGroups = _groups.where((item) {
+      if (currentCategory.isEmpty) {
+        return item.baseKey == group.baseKey;
+      }
+      return categoryOf(item) == currentCategory;
+    }).toList();
     final playlist = visibleGroups.map(_playlistChannel).toList();
     final selectedIndex =
         visibleGroups.indexWhere((item) => item.baseKey == group.baseKey);
@@ -431,7 +448,6 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       SnackBar(content: Text('Resolução alterada para $selectedName')),
     );
   }
-
 
   Future<void> _buildNowPlaying() async {
     final items = <Map<String, dynamic>>[];
@@ -692,4 +708,3 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     );
   }
 }
-

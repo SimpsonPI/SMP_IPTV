@@ -1,4 +1,4 @@
-name: iptv_player
+﻿name: iptv_player
 description: A new Flutter project.
 publish_to: 'none'
 version: 1.0.0+1
@@ -39,7 +39,6 @@ flutter:
   uses-material-design: true
   assets:
     - .env
-    - assets/audio/abertura.mp3
     - assets/images/logo_s.png
     - assets/images/logo_smp.png
 
