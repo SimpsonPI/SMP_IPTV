@@ -48,7 +48,6 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   Map<String, String> _categoryNameById = {};
   List<String> favoriteIds = [];
   Map<String, String> _resolutionChoices = {};
-  final Set<String> _notifiedUnavailableChoices = {};
 
   String selectedCategoryId = 'all';
   bool loadingCategories = true;
@@ -202,7 +201,6 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         _filteredGroups = groups;
         loadingChannels = false;
       });
-      _notifyUnavailableChoices(groups, resolutionChoices);
       _buildNowPlaying();
     }
   }
@@ -434,33 +432,6 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     );
   }
 
-  void _notifyUnavailableChoices(
-    List<ChannelGroup> groups,
-    Map<String, String> savedChoices,
-  ) {
-    for (final group in groups) {
-      final savedStreamId = savedChoices[group.baseKey];
-      if (savedStreamId == null ||
-          group.versions.any(
-            (version) => version['stream_id'] == savedStreamId,
-          )) {
-        continue;
-      }
-
-      final noticeKey = '${group.baseKey}:$savedStreamId';
-      if (!_notifiedUnavailableChoices.add(noticeKey)) continue;
-
-      final selectedName = group.selectedVersion['name']?.toString() ?? '';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Versão escolhida indisponível para ${group.displayName}; '
-            'usando $selectedName',
-          ),
-        ),
-      );
-    }
-  }
 
   Future<void> _buildNowPlaying() async {
     final items = <Map<String, dynamic>>[];
@@ -629,8 +600,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                       ),
                     )
                   : SliverGrid(
-                      gridDelegate:
-                          SliverGridDelegateWithFixedCrossAxisCount(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount:
                             MediaQuery.sizeOf(context).width < 700 ? 2 : 3,
                         crossAxisSpacing: 10,

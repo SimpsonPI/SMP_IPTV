@@ -55,6 +55,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
     if (mounted) setState(() => favoriteIds = favs);
   }
 
+
   Future<void> _loadCategories() async {
     final res = await http.get(Uri.parse(
         '${widget.server}/player_api.php?username=${widget.username}&password=${widget.password}&action=get_series_categories'));
@@ -159,7 +160,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                       style:
                           const TextStyle(color: secondaryText, fontSize: 12)),
                 if (genre.isNotEmpty)
-                  Text('Gênero: $genre',
+                  Text('GÃªnero: $genre',
                       style:
                           const TextStyle(color: secondaryText, fontSize: 12)),
                 const SizedBox(height: 12),
@@ -200,7 +201,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                               fontWeight: FontWeight.w600)),
                       const SizedBox(height: 6),
                       ...eps.map((ep) {
-                        final epTitle = ep['title']?.toString() ?? 'Episódio';
+                        final epTitle = ep['title']?.toString() ?? 'EpisÃ³dio';
                         final epNum = ep['episode_num']?.toString() ?? '';
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
@@ -220,6 +221,8 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                   username: widget.username,
                                   password: widget.password,
                                   streamId: ep['id']?.toString() ?? '',
+                                  directUrl:
+                                      '${widget.server}/series/${widget.username}/${widget.password}/${ep['id']}.${ep['container_extension'] ?? 'mp4'}',
                                   isLive: false,
                                 ),
                               ),
@@ -250,7 +253,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
               child: Row(
                 children: [
                   const Text(
-                    'Séries',
+                    'SÃ©ries',
                     style: TextStyle(
                       color: primaryText,
                       fontSize: 22,
@@ -279,7 +282,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                   onChanged: _filterSeries,
                   style: const TextStyle(color: primaryText, fontSize: 14),
                   decoration: const InputDecoration(
-                    hintText: 'Pesquisar série...',
+                    hintText: 'Pesquisar sÃ©rie...',
                     hintStyle: TextStyle(color: disabledText),
                     prefixIcon: Icon(Icons.search, color: orange),
                     border: InputBorder.none,
@@ -365,7 +368,7 @@ class _SeriesScreenState extends State<SeriesScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 const Text(
-                                  'Todas as séries',
+                                  'Todas as sÃ©ries',
                                   style: TextStyle(
                                     color: primaryText,
                                     fontSize: 16,
@@ -381,7 +384,10 @@ class _SeriesScreenState extends State<SeriesScreen> {
                           sliver: SliverGrid(
                             gridDelegate:
                                 SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: MediaQuery.sizeOf(context).width < 700 ? 2 : 4,
+                              crossAxisCount:
+                                  MediaQuery.sizeOf(context).width < 700
+                                      ? 2
+                                      : 4,
                               crossAxisSpacing: 10,
                               mainAxisSpacing: 10,
                               childAspectRatio: 0.62,
@@ -450,5 +456,6 @@ class _SeriesScreenState extends State<SeriesScreen> {
     );
   }
 }
+
 
 

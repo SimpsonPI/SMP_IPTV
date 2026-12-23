@@ -51,6 +51,11 @@ class _MoviesScreenState extends State<MoviesScreen> {
     _loadCategories();
   }
 
+  Future<void> _toggleFavorite(String id) async {
+    await FavoritesService.toggleFavorite('movies', id);
+    await _loadFavorites();
+  }
+
   Future<void> _loadFavorites() async {
     final favs = await FavoritesService.getFavorites('movies');
     if (mounted) setState(() => favoriteIds = favs);
@@ -313,17 +318,48 @@ class _MoviesScreenState extends State<MoviesScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(10)),
-                child: poster.isNotEmpty
-                    ? Image.network(
-                        poster,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) =>
-                            const Icon(Icons.movie, color: disabledText),
-                      )
-                    : const Icon(Icons.movie, color: disabledText),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(10)),
+                    child: poster.isNotEmpty
+                        ? Image.network(
+                            poster,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.movie, color: disabledText),
+                          )
+                        : const Icon(Icons.movie, color: disabledText),
+                  ),
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: TvFocusable(
+                      onTap: () =>
+                          _toggleFavorite((m['stream_id'] ?? '').toString()),
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(
+                          favoriteIds
+                                  .contains((m['stream_id'] ?? '').toString())
+                              ? Icons.star
+                              : Icons.star_border,
+                          color: favoriteIds
+                                  .contains((m['stream_id'] ?? '').toString())
+                              ? const Color(0xFFFF8A00)
+                              : Colors.white70,
+                          size: 16,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -358,5 +394,4 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 }
-
 
