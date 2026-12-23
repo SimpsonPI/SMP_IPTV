@@ -347,14 +347,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildTopMenu() {
-    final tabs = [
-      'InÃ­cio',
-      'TV Ao Vivo',
-      'Filmes',
-      'SÃ©ries',
-      'Futebol',
-      'Guia'
-    ];
     return Container(
       height: 56,
       color: const Color(0xFF070503),
@@ -372,28 +364,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
-          Expanded(
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: tabs.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final selected = i == _tabIndex;
-                return TextButton(
-                  onPressed: () => _selectTab(i),
-                  style: TextButton.styleFrom(
-                    foregroundColor:
-                        selected ? AppColors.primary : Colors.white70,
-                    textStyle: TextStyle(
-                      fontWeight:
-                          selected ? FontWeight.bold : FontWeight.normal,
-                    ),
-                  ),
-                  child: Text(tabs[i]),
-                );
-              },
-            ),
-          ),
+          const Spacer(),
           IconButton(
             icon: const Icon(Icons.search, color: Colors.white),
             onPressed: () {

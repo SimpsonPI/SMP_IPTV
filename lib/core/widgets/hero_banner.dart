@@ -57,7 +57,7 @@ class _HeroBannerState extends State<HeroBanner> {
     final isMobile = MediaQuery.sizeOf(context).width < 700;
 
     return SizedBox(
-      height: isMobile ? 330 : 230,
+      height: isMobile ? 360 : 230,
       child: Stack(
         children: [
           PageView.builder(
@@ -118,7 +118,7 @@ class _HeroBannerState extends State<HeroBanner> {
                 child: poster.isNotEmpty
                     ? Image.network(
                         poster,
-                        height: 160,
+                        height: 180,
                         width: double.infinity,
                         fit: BoxFit.cover,
                         errorBuilder: (_, __, ___) => Container(
