@@ -156,6 +156,8 @@ class MovieDetailSheet extends StatelessWidget {
                             username: username,
                             password: password,
                             streamId: (movie['stream_id'] ?? '').toString(),
+                            directUrl:
+                                '$server/movie/$username/$password/${(movie['stream_id'] ?? '').toString()}.${movie['container_extension'] ?? 'mp4'}',
                             isLive: false,
                           ),
                         ),
