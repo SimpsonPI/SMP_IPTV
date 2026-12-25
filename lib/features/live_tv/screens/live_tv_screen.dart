@@ -311,7 +311,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        backgroundColor: panelColor,
+        backgroundColor: const Color(0xFF070503),
         title:
             const Text('Área Restrita', style: TextStyle(color: Colors.white)),
         content: TextField(
@@ -510,11 +510,22 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
       return Scaffold(
         backgroundColor: bgColor,
         appBar: AppBar(
-          backgroundColor: panelColor,
+          backgroundColor: const Color(0xFF070503),
           iconTheme: const IconThemeData(color: Color(0xFFFF8A00)),
-          title: const Text('TV AO VIVO',
-              style:
-                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          title: const Row(
+            children: [
+              SizedBox(width: 4),
+              Text(
+                'AO VIVO',
+                style: TextStyle(
+                  color: Color(0xFFFF6D1A),
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ],
+          ),
         ),
         drawer: CategoryDrawer(
           categories: categories,
@@ -531,10 +542,22 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
-        backgroundColor: panelColor,
+        backgroundColor: const Color(0xFF070503),
         iconTheme: const IconThemeData(color: Color(0xFFFF8A00)),
-        title: const Text('TV AO VIVO',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: const Row(
+          children: [
+            SizedBox(width: 4),
+            Text(
+              'AO VIVO',
+              style: TextStyle(
+                color: Color(0xFFFF6D1A),
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ],
+        ),
       ),
       body: OverscanPadding(
         child: Row(
@@ -584,6 +607,12 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
         ),
         SliverToBoxAdapter(
           child: OpenChannelsRow(
+            title: selectedCategoryId == 'all'
+                ? 'Todos'
+                : selectedCategoryId == 'favorites'
+                    ? 'Favoritos'
+                    : (_categoryNameById[selectedCategoryId] ??
+                        'Canais abertos'),
             channels: _groups,
             onTap: _selectChannel,
           ),

@@ -1,4 +1,4 @@
-import 'dart:ui' show ImageFilter;
+﻿import 'dart:ui' show ImageFilter;
 import 'dart:async';
 
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
@@ -10,8 +10,8 @@ import 'package:iptv_player/features/player/widgets/player_top_bar.dart';
 import 'package:iptv_player/features/player/widgets/player_status_overlay.dart';
 import 'package:iptv_player/features/player/widgets/player_background.dart';
 import 'package:iptv_player/core/utils/tv_detector.dart';
+import 'package:iptv_player/core/utils/channel_filter.dart';
 import 'package:iptv_player/core/storage/channel_resolution_service.dart';
-import 'package:iptv_player/features/dashboard/screens/main_layout_screen.dart';
 import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 import 'package:iptv_player/core/media/media_session_bridge.dart';
 import 'package:iptv_player/core/media/media_session_handler.dart';
@@ -19,6 +19,7 @@ import 'package:iptv_player/main.dart' show audioHandler;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:iptv_player/services/xtream_service.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -78,6 +79,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _controlsVisible = true;
   bool _isBuffering = false;
   bool _hasError = false;
+  bool _fallbackPlaylistLoaded = false;
+  List<Map<String, dynamic>> _fallbackPlaylist = [];
   double _currentPosition = 0.0;
   Duration _duration = Duration.zero;
   Offset? _doubleTapPosition;
@@ -100,11 +103,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _currentDirectUrl = widget.directUrl;
     _syncCurrentIndexToPlaylist();
     unawaited(_loadResolutionChoices());
-    _initBrightness();
     HardwareKeyboard.instance.addHandler(_handleKey);
     _resetAutohideTimer();
-    unawaited(_loadLiveEpg());
-
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _initBrightness();
+      unawaited(_loadLiveEpg());
+      unawaited(_loadFallbackPlaylistIfNeeded());
+    });
     player.stream.buffering.listen((buffering) {
       if (!mounted) return;
       setState(() => _isBuffering = buffering);
@@ -160,7 +166,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     unawaited(_iniciarPlayer());
     unawaited(WakelockPlus.enable());
-    unawaited(_loadLiveEpg());
   }
 
   Future<void> _loadResolutionChoices() async {
@@ -174,7 +179,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _syncCurrentIndexToPlaylist() {
     final groups = _groupedPlaylist();
-    if (groups.isEmpty) return;
+    if (groups.isEmpty) {
+      if (mounted) {
+        debugPrint('[PLAYER] aviso suprimido');
+      }
+      return;
+    }
     final currentIndex = groups.indexWhere(
       (group) => group.versions.any(
         (version) => version['stream_id']?.toString() == _currentStreamId,
@@ -188,8 +198,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   List<ChannelGroup> _groupedPlaylist() {
-    final playlist = widget.playlist;
-    if (playlist == null) return [];
+    final playlist = widget.playlist ?? _fallbackPlaylist;
+    if (playlist.isEmpty) return [];
 
     final channels = <dynamic>[];
     final savedChoices = Map<String, String>.of(_resolutionChoices);
@@ -284,20 +294,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _showResolutionSheet() {
     final groups = _groupedPlaylist();
-    if (groups.isEmpty) return;
+    if (groups.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('Sem playlist de canais para resolucao.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+      return;
+    }
+
     final group = groups.firstWhere(
       (g) => g.versions.any(
         (v) => v['stream_id']?.toString() == _currentStreamId,
       ),
       orElse: () => groups.first,
     );
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (sheetContext) => SafeArea(
         child: ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -311,36 +330,38 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     const BorderRadius.vertical(top: Radius.circular(20)),
               ),
               child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final version in group.versions)
-              ListTile(
-                leading: Icon(
-                  version['stream_id']?.toString() == _currentStreamId
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                  color: version['stream_id']?.toString() == _currentStreamId
-                      ? const Color(0xFFFF6D1A)
-                      : const Color(0xFF7C6E61),
-                ),
-                title: Text(
-                  version['name']?.toString() ?? '',
-                  style: const TextStyle(color: Color(0xFFF5F1EA)),
-                ),
-                selected: version['stream_id']?.toString() == _currentStreamId,
-                selectedTileColor:
-                    const Color(0xFFFF8A00).withValues(alpha: 0.12),
-                onTap: () {
-                  final streamId = version['stream_id'].toString();
-                  Navigator.pop(sheetContext);
-                  _selectResolution(streamId);
-                },
-              ),
-          ],
-        ),
+                shrinkWrap: true,
+                children: [
+                  for (final version in group.versions)
+                    ListTile(
+                      leading: Icon(
+                        version['stream_id']?.toString() == _currentStreamId
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        color:
+                            version['stream_id']?.toString() == _currentStreamId
+                                ? const Color(0xFFFF6D1A)
+                                : const Color(0xFF7C6E61),
+                      ),
+                      title: Text(
+                        version['name']?.toString() ?? '',
+                        style: const TextStyle(color: Color(0xFFF5F1EA)),
+                      ),
+                      selected:
+                          version['stream_id']?.toString() == _currentStreamId,
+                      selectedTileColor:
+                          const Color(0xFFFF8A00).withValues(alpha: 0.12),
+                      onTap: () {
+                        final streamId = version['stream_id'].toString();
+                        Navigator.pop(sheetContext);
+                        _selectResolution(streamId);
+                      },
+                    ),
+                ],
               ),
             ),
           ),
+        ),
       ),
     );
   }
@@ -523,6 +544,87 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return widget.channelName;
   }
 
+  Future<void> _loadFallbackPlaylistIfNeeded() async {
+    if (widget.playlist != null || _fallbackPlaylistLoaded) return;
+    _fallbackPlaylistLoaded = true;
+
+    try {
+      // 1) Busca categorias e todos os canais ao vivo do provedor
+      final categories = await XtreamService.getLiveCategories(
+        server: widget.server,
+        username: widget.username,
+        password: widget.password,
+      );
+      final streams = await XtreamService.getLiveStreams(
+        server: widget.server,
+        username: widget.username,
+        password: widget.password,
+        categoryId: 'all',
+      );
+
+      if (!mounted) return;
+
+      final categoryNameById = <String, String>{};
+      for (final cat in categories) {
+        if (cat is! Map) continue;
+        final id = cat['category_id']?.toString() ?? '';
+        final name = cat['category_name']?.toString() ?? '';
+        if (id.isNotEmpty) categoryNameById[id] = name;
+      }
+
+      // 2) Localiza o canal atual na lista completa (por streamId ou nome)
+      String? currentCategoryId;
+      for (final ch in streams) {
+        if (ch is! Map) continue;
+        final sid = ch['stream_id']?.toString() ?? '';
+        final name = ch['name']?.toString() ?? '';
+        if (sid == _currentStreamId ||
+            name.toLowerCase() == widget.channelName.toLowerCase()) {
+          currentCategoryId = ch['category_id']?.toString();
+          break;
+        }
+      }
+
+      // 3) Filtra a lista:
+      //    - Bloqueia conteúdo adulto
+      //    - Se achou o category_id do canal atual, filtra por ele
+      //    - Se nao achou, filtra pelo prefixo do nome (ex.: "Cinemax", "Telecine", "HBO")
+      final currentNameLower = widget.channelName.toLowerCase();
+      final firstToken = currentNameLower.split(' ').first;
+
+      final mapped = streams
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .where((ch) {
+        final name = ch['name']?.toString() ?? '';
+        final nameLower = name.toLowerCase();
+        final catId = ch['category_id']?.toString() ?? '';
+        final catName =
+            categoryNameById[catId] ?? ch['category_name']?.toString() ?? '';
+
+        // Bloqueia adultos
+        if (ChannelFilter.isBlocked(name, categoryName: catName)) {
+          return false;
+        }
+
+        // 1) Categoria real encontrada
+        if (currentCategoryId != null && currentCategoryId.isNotEmpty) {
+          return catId == currentCategoryId;
+        }
+
+        // 2) Fallback por prefixo do nome (ex.: "cinemax", "telecine", "hbo")
+        if (firstToken.isNotEmpty) {
+          return nameLower.contains(firstToken);
+        }
+
+        // 3) Se nada disso funcionar, mantém (sem adultos)
+        return true;
+      }).toList();
+
+      setState(() => _fallbackPlaylist = mapped);
+    } catch (_) {}
+  }
+
   Future<void> _loadLiveEpg() async {
     if (!widget.isLive) return;
     final streamId = _currentStreamId;
@@ -609,6 +711,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _handleKey(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
     _resetAutohideTimer();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _initBrightness();
+      unawaited(_loadLiveEpg());
+      unawaited(_loadFallbackPlaylistIfNeeded());
+    });
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.mediaPlayPause) {
       unawaited(player.playOrPause());
@@ -711,7 +819,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       player.open(Media(
           '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
       _syncMediaSession();
-      unawaited(_loadLiveEpg());
     }
   }
 
@@ -730,7 +837,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       player.open(Media(
           '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
       _syncMediaSession();
-      unawaited(_loadLiveEpg());
     }
   }
 
@@ -787,130 +893,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _showSwitchTabSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF552700).withValues(alpha: 0.55),
-                border: Border.all(color: Colors.white12, width: 1),
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.live_tv, color: Colors.deepOrange),
-              title: const Text(
-                'Canais (Ao Vivo)',
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _irParaAba(1);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.movie, color: Colors.deepOrange),
-              title: const Text(
-                'Filmes',
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _irParaAba(2);
-              },
-            ),
-            ListTile(
-              leading:
-                  const Icon(Icons.video_library, color: Colors.deepOrange),
-              title: const Text(
-                'Séries',
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _irParaAba(3);
-              },
-            ),
-          ],
-        ),
-              ),
-            ),
-          ),
-      ),
-    );
-  }
-
-  void _irParaAba(int index) {
-    MainLayoutScreen.tabIndex.value = index;
-    Navigator.of(context).popUntil((route) => route.isFirst);
-  }
-
   Future<void> _showPlaylistBottomSheet() async {
-    String? currentCategory;
-    final widgetPlaylist = widget.playlist;
-    if (widgetPlaylist != null) {
-      for (final ch in widgetPlaylist) {
-        if (ch['stream_id']?.toString() == _currentStreamId) {
-          currentCategory =
-              ch['category']?.toString() ?? ch['category_name']?.toString();
-          break;
-        }
-      }
-    }
-
     final grouped = _groupedPlaylist();
     final allChannels = _playlistMapsForGroups(grouped);
+
+    if (allChannels.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('Nenhum canal disponivel para lista.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+      return;
+    }
 
     final epgMap = <String, EpgProgramItem?>{};
     final filtered = <Map<String, dynamic>>[];
 
     for (final ch in allChannels) {
-      if (currentCategory != null && currentCategory.trim().isNotEmpty) {
-        final chCategory =
-            ch['category']?.toString() ?? ch['category_name']?.toString();
-        if (chCategory != null &&
-            chCategory.trim().isNotEmpty &&
-            chCategory != currentCategory) {
-          continue;
-        }
-      }
-
       final streamId = ch['stream_id']?.toString() ?? '';
       final channelName = ch['name']?.toString() ?? '';
       final epgChannelId = ch['epg_channel_id']?.toString();
+
       final program = _epgRepo.getCurrentProgram(
         epgChannelId: epgChannelId,
         channelName: channelName,
       );
-
       if (program != null) {
         epgMap[streamId] = program;
-        filtered.add(ch);
       }
+      filtered.add(ch);
     }
 
     if (filtered.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Nenhum canal com EPG disponivel nesta categoria.'),
-          duration: Duration(seconds: 2),
-        ),
-      );
-      return;
+      filtered.addAll(allChannels);
     }
 
     if (!mounted) return;
@@ -938,6 +956,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               '${widget.server}/live/${widget.username}/${widget.password}/$_currentStreamId.ts'));
           _syncMediaSession();
           unawaited(_loadLiveEpg());
+          unawaited(_loadFallbackPlaylistIfNeeded());
         },
       ),
     );
@@ -995,10 +1014,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             .setApplicationScreenBrightness(value);
                       } catch (error) {
                         if (!ctx.mounted) return;
-                        ScaffoldMessenger.of(ctx).showSnackBar(
+                        ScaffoldMessenger.maybeOf(ctx)?.showSnackBar(
                           SnackBar(
                             content: Text(
-                                'Não foi possível ajustar o brilho: $error'),
+                                'NÃ£o foi possÃ­vel ajustar o brilho: $error'),
                           ),
                         );
                       }
@@ -1041,6 +1060,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       child: Scaffold(
         backgroundColor: Colors.black,
         body: GestureDetector(
+          onSecondaryTap: () {
+            if (widget.isLive) {
+              unawaited(_showPlaylistBottomSheet());
+            }
+          },
           onTap: () {
             if (TvDetector.isTv) {
               if (!_controlsVisible) {
@@ -1050,6 +1074,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
               setState(() => _controlsVisible = !_controlsVisible);
             }
             _resetAutohideTimer();
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              _initBrightness();
+              unawaited(_loadLiveEpg());
+              unawaited(_loadFallbackPlaylistIfNeeded());
+            });
           },
           onDoubleTapDown: (details) =>
               _doubleTapPosition = details.localPosition,
@@ -1121,7 +1151,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    '${_epgToastProgram!.startFormatted} – ${_epgToastProgram!.stop.hour.toString().padLeft(2, '0')}:${_epgToastProgram!.stop.minute.toString().padLeft(2, '0')}',
+                                    '${_epgToastProgram!.startFormatted} â€“ ${_epgToastProgram!.stop.hour.toString().padLeft(2, '0')}:${_epgToastProgram!.stop.minute.toString().padLeft(2, '0')}',
                                     style: const TextStyle(
                                       color: Colors.white70,
                                       fontSize: 11,
@@ -1138,9 +1168,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 PlayerControls(
                   isLive: widget.isLive,
                   livePrograms: widget.isLive ? _liveEpgPrograms : const [],
-                  onSwitchTabTap: _showSwitchTabSheet,
-                  onChannelsTap:
-                      widget.isLive ? _showPlaylistBottomSheet : null,
                   onResolutionTap: widget.isLive ? _showResolutionSheet : null,
                   isPlaying: player.state.playing,
                   currentPosition: _currentPosition,

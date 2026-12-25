@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:iptv_player/features/football/data/football_repository.dart';
 import 'package:iptv_player/features/football/data/football_models.dart';
 import 'package:iptv_player/features/player/screens/player_screen.dart';
@@ -129,6 +129,7 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
           password: widget.password,
           streamId: streamId,
           isLive: true,
+          playlist: _footballPlaylist(),
         ),
       ),
     );
@@ -139,15 +140,61 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
     final isMobile = MediaQuery.sizeOf(context).width < 700;
     return Scaffold(
       backgroundColor: bg,
-      body: OverscanPadding(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator(color: orange))
-            : Row(
+      drawer: _buildChampionshipDrawer(context),
+      body: SafeArea(
+        top: true,
+        child: Column(
+          children: [
+            // Barra de titulo fixa no topo (largura total, acima de sidebar e cards)
+            Container(
+              width: double.infinity,
+              color: bg,
+              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
+              child: Row(
                 children: [
-                  if (!isMobile) _buildLeagueSidebar(),
-                  Expanded(child: _buildMatchList()),
+                  Builder(
+                    builder: (context) => IconButton(
+                      icon: const Icon(Icons.menu, color: Colors.white),
+                      tooltip: 'Campeonatos',
+                      onPressed: () => Scaffold.of(context).openDrawer(),
+                    ),
+                  ),
+                  Container(
+                    width: 4,
+                    height: 22,
+                    color: orange,
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'FUTEBOL AO VIVO',
+                      style: TextStyle(
+                        color: orange,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  ),
                 ],
               ),
+            ),
+            const Divider(color: border, height: 1),
+            Expanded(
+              child: OverscanPadding(
+                child: _loading
+                    ? const Center(
+                        child: CircularProgressIndicator(color: orange))
+                    : Row(
+                        children: [
+                          if (!isMobile) _buildLeagueSidebar(),
+                          Expanded(child: _buildMatchList()),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -414,5 +461,87 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
   String _weekday(DateTime d) {
     const days = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
     return days[d.weekday - 1];
+  }
+
+  // ============================================================
+  // Drawer lateral de campeonatos (funciona no vertical e horizontal)
+  // ============================================================
+  Widget _buildChampionshipDrawer(BuildContext context) {
+    final groups = _matchesByGroup.keys.toList();
+    return Drawer(
+      backgroundColor: panel,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'Campeonatos',
+                style: TextStyle(
+                  color: primaryText,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const Divider(color: border),
+            Expanded(
+              child: ListView.builder(
+                itemCount: groups.length + 1,
+                itemBuilder: (context, index) {
+                  final isAll = index == 0;
+                  final league = isAll ? null : groups[index - 1];
+                  final selected = _selectedLeague == league;
+                  return ListTile(
+                    leading: Icon(
+                      isAll ? Icons.sports_soccer : Icons.emoji_events,
+                      color: selected ? orange : secondaryText,
+                    ),
+                    title: Text(
+                      isAll ? 'Todos os campeonatos' : league!,
+                      style: TextStyle(
+                        color: selected ? primaryText : secondaryText,
+                        fontSize: 13,
+                      ),
+                    ),
+                    selected: selected,
+                    selectedTileColor: orange.withValues(alpha: 0.15),
+                    onTap: () {
+                      setState(() => _selectedLeague = league);
+                      Navigator.of(context).pop();
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Monta playlist de canais a partir dos jogos visiveis.
+  // Se o model FootballMatch tiver campos de canal (ex.: channelStreamId/channelName),
+  // adapte aqui; caso contrario, retorna lista vazia.
+  List<Map<String, dynamic>> _footballPlaylist() {
+    final result = <Map<String, dynamic>>[];
+    for (final entry in _visibleGroups) {
+      for (final match in entry.value) {
+        final dynamic m = match;
+        try {
+          final streamId = (m.channelStreamId ?? m.streamId ?? '').toString();
+          final name = (m.channelName ?? m.title ?? entry.key).toString();
+          if (streamId.isNotEmpty) {
+            result.add({
+              'stream_id': streamId,
+              'name': name,
+              'category': entry.key,
+            });
+          }
+        } catch (_) {}
+      }
+    }
+    return result;
   }
 }

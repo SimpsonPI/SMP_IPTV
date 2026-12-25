@@ -286,6 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
           password: widget.password,
           streamId: streamId,
           isLive: true,
+            playlist: _liveChannels,
         ),
       ),
     );
@@ -357,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const Padding(
             padding: EdgeInsets.only(right: 18),
             child: Text(
-              'SMP IPTV',
+              'SMP',
               style: TextStyle(
                 color: AppColors.primary,
                 fontWeight: FontWeight.bold,

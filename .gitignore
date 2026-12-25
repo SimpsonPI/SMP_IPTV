@@ -52,3 +52,5 @@ _backup_*/
 *.bak2
 *.bak_*
 *.dart.bak
+# Logs de execucao
+run_log.txt

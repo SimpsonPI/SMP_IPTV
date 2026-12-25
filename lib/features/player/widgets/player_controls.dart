@@ -17,8 +17,6 @@ class PlayerControls extends StatelessWidget {
   final VoidCallback onVolumeTap;
   final VoidCallback? onBrightnessTap;
   final ValueChanged<double> onSeek;
-  final VoidCallback? onSwitchTabTap;
-  final VoidCallback? onChannelsTap;
   final VoidCallback? onResolutionTap;
 
   const PlayerControls({
@@ -34,8 +32,6 @@ class PlayerControls extends StatelessWidget {
     required this.onVolumeTap,
     this.onBrightnessTap,
     required this.onSeek,
-    this.onSwitchTabTap,
-    this.onChannelsTap,
     this.onResolutionTap,
   });
 
@@ -66,26 +62,14 @@ class PlayerControls extends StatelessWidget {
                   onResolutionTap!();
                 },
               ),
-            if (isLive && onSwitchTabTap != null)
-              ListTile(
-                leading: const Icon(Icons.dashboard, color: Color(0xFFFF6D1A)),
-                title: const Text('Ao Vivo / Filmes / Séries',
-                    style: TextStyle(color: Color(0xFFF5F1EA))),
-                onTap: () {
-                  Navigator.pop(context);
-                  onSwitchTabTap!();
-                },
-              ),
-            if (isLive && onChannelsTap != null)
-              ListTile(
-                leading: const Icon(Icons.list, color: Color(0xFFFF6D1A)),
-                title: const Text('Canais',
-                    style: TextStyle(color: Color(0xFFF5F1EA))),
-                onTap: () {
-                  Navigator.pop(context);
-                  onChannelsTap!();
-                },
-              ),
+            ListTile(
+              leading: const Icon(Icons.list, color: Color(0xFFFF6D1A)),
+              title: const Text('Canais',
+                  style: TextStyle(color: Color(0xFFF5F1EA))),
+              onTap: () {
+                Navigator.pop(context);
+              },
+            ),
             if (onBrightnessTap != null)
               ListTile(
                 leading:
@@ -255,25 +239,6 @@ class PlayerControls extends StatelessWidget {
                               color: Colors.white),
                           tooltip: 'Resolução',
                           onPressed: onResolutionTap,
-                        ),
-                      ),
-                    if (isLive && onSwitchTabTap != null)
-                      TvFocusable(
-                        onTap: onSwitchTabTap!,
-                        child: IconButton(
-                          icon:
-                              const Icon(Icons.dashboard, color: Colors.white),
-                          tooltip: 'Ao Vivo / Filmes / Séries',
-                          onPressed: onSwitchTabTap,
-                        ),
-                      ),
-                    if (isLive && onChannelsTap != null)
-                      TvFocusable(
-                        onTap: onChannelsTap!,
-                        child: IconButton(
-                          icon: const Icon(Icons.list, color: Colors.white),
-                          tooltip: 'Canais',
-                          onPressed: onChannelsTap,
                         ),
                       ),
                   ] else

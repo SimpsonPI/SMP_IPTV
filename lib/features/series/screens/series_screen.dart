@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:iptv_player/core/utils/adult_filter.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -277,14 +277,24 @@ class _SeriesScreenState extends State<SeriesScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: Row(
                 children: [
-                  const Text(
-                    'Séries',
-                    style: TextStyle(
-                      color: primaryText,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.2,
-                    ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 4,
+                        height: 22,
+                        color: Color(0xFFFF6D1A),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'SÉRIES',
+                        style: const TextStyle(
+                          color: Color(0xFFFF6D1A),
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                    ],
                   ),
                   const Spacer(),
                   IconButton(

@@ -6,10 +6,12 @@ import 'package:iptv_player/core/widgets/section_header.dart';
 import 'package:iptv_player/features/live_tv/data/channel_grouper.dart';
 
 class OpenChannelsRow extends StatelessWidget {
+  final String title;
   final List<ChannelGroup> channels;
   final void Function(ChannelGroup group, int index) onTap;
 
   const OpenChannelsRow({
+    this.title = 'Canais abertos',
     super.key,
     required this.channels,
     required this.onTap,
@@ -42,7 +44,7 @@ class OpenChannelsRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader(title: 'Canais abertos'),
+        SectionHeader(title: title),
         AutoScrollRow(
           height: 150,
           itemCount: visibleChannels.length,

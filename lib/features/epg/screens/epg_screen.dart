@@ -302,10 +302,20 @@ class _EpgScreenState extends State<EpgScreen> {
                         ? const Color(0xFFFF6D1A)
                         : const Color(0xFF7C6E61),
                   ),
-                  title: Text(
-                    version['name']?.toString() ?? '',
-                    style: const TextStyle(color: Color(0xFFF5F1EA)),
-                  ),
+                  title: const Row(
+            children: [
+              SizedBox(width: 4),
+              Text(
+                'GUIA',
+                style: TextStyle(
+                  color: Color(0xFFFF6D1A),
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ],
+          ),
                   selected: version['stream_id']?.toString() ==
                       channel['stream_id']?.toString(),
                   selectedTileColor:
@@ -616,11 +626,21 @@ class _EpgScreenState extends State<EpgScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: panel,
-        title: Text(
-          program.title,
-          style: const TextStyle(color: Color(0xFFF5F1EA)),
-        ),
+        backgroundColor: const Color(0xFF070503),
+        title: const Row(
+            children: [
+              SizedBox(width: 4),
+              Text(
+                'GUIA',
+                style: TextStyle(
+                  color: Color(0xFFFF6D1A),
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ],
+          ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -659,10 +679,22 @@ class _EpgScreenState extends State<EpgScreen> {
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: panel,
+        backgroundColor: const Color(0xFF070503),
         iconTheme: IconThemeData(color: orange),
-        title: const Text('GUIA DE PROGRAMAÇÃO',
-            style: TextStyle(color: Color(0xFFF5F1EA))),
+        title: const Row(
+          children: [
+            SizedBox(width: 4),
+            Text(
+              'GUIA',
+              style: TextStyle(
+                color: Color(0xFFFF6D1A),
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ],
+        ),
       ),
       body: OverscanPadding(
         child: Column(
@@ -694,7 +726,7 @@ class _EpgScreenState extends State<EpgScreen> {
                         ),
                         selected: isSelected,
                         selectedColor: orange,
-                        backgroundColor: panel,
+                        backgroundColor: const Color(0xFF070503),
                         showCheckmark: false,
                         onSelected: (_) => selectCategory(),
                       ),
