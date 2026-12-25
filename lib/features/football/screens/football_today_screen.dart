@@ -55,23 +55,54 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
 
   Future<void> _loadMatches() async {
     setState(() => _loading = true);
-    final repo = FootballRepository(
-      server: widget.server,
-      username: widget.username,
-      password: widget.password,
-    );
-    final res = await repo.fetchMatches();
-    if (!mounted) return;
-    setState(() {
-      _matchesByGroup = res;
-      _loading = false;
-    });
+
+    try {
+      final repo = FootballRepository(
+        server: widget.server,
+        username: widget.username,
+        password: widget.password,
+      );
+
+      final results = await repo.fetchMatches();
+
+      if (!mounted) return;
+
+      setState(() {
+        _matchesByGroup = results;
+        _selectedLeague = null;
+        _loading = false;
+      });
+
+      debugPrint(
+        '[FUTEBOL] ${results.values.fold<int>(0, (total, list) => total + list.length)} jogos carregados',
+      );
+    } catch (e, stack) {
+      debugPrint('[FUTEBOL] ERRO: $e\n$stack');
+
+      if (!mounted) return;
+
+      setState(() => _loading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erro ao carregar jogos: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   List<MapEntry<String, List<FootballMatch>>> get _visibleGroups {
     final entries = _matchesByGroup.entries.toList();
-    if (_selectedLeague == null) return entries;
-    return entries.where((e) => e.key == _selectedLeague).toList();
+
+    if (_selectedLeague == null) {
+      return entries;
+    }
+
+    final filtered =
+        entries.where((entry) => entry.key == _selectedLeague).toList();
+
+    return filtered.isEmpty ? entries : filtered;
   }
 
   List<FootballMatch> _allMatchesSorted() {
@@ -385,4 +416,3 @@ class _FutebolHojeScreenState extends State<FutebolHojeScreen> {
     return days[d.weekday - 1];
   }
 }
-

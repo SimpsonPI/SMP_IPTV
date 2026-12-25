@@ -6,6 +6,8 @@ import 'package:iptv_player/features/football/data/channel_matcher.dart';
 import 'package:iptv_player/features/football/data/channel_ranker.dart';
 import 'package:iptv_player/features/football/data/league_channel_table.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
+import 'package:flutter/foundation.dart';
+import 'bzzoiro_service.dart';
 
 class FootballRepository {
   final String server;
@@ -52,30 +54,132 @@ class FootballRepository {
   }
 
   Future<Map<String, List<FootballMatch>>> fetchMatches() async {
-    await _epgRepository.loadEpg(forceRefresh: false);
+    try {
+      await _epgRepository.loadEpg(forceRefresh: false);
+    } catch (e) {
+      debugPrint('EPG indisponível: $e');
+    }
 
     final today = DateTime.now();
-    final tomorrow = today.add(const Duration(days: 1));
 
-    final results = await Future.wait([
-      EspnService.fetchMatchesForDate(today),
-      EspnService.fetchMatchesForDate(tomorrow),
-    ]);
+    // Consulta hoje e os próximos 7 dias.
+    final dates = List.generate(
+      8,
+      (index) => DateTime(
+        today.year,
+        today.month,
+        today.day + index,
+      ),
+    );
 
-    final todayMatches = results[0];
-    final tomorrowMatches = results[1];
+    final results = await Future.wait(
+      dates.map(EspnService.fetchMatchesForDate),
+    );
 
-    final iptvChannels = await _loadLiveChannels();
+    List<Map<String, dynamic>> iptvChannels = [];
+
+    try {
+      iptvChannels = await _loadLiveChannels();
+    } catch (e) {
+      debugPrint('Canais IPTV indisponíveis: $e');
+    }
 
     final byGroup = <String, List<FootballMatch>>{};
+    // Complementa os jogos da ESPN com transmissões do Bzzoiro.
+    try {
+      final broadcasts = await BzzoiroService.fetchBrazilBroadcasts();
 
-    for (final espn in todayMatches) {
-      final match = _toFootballMatch(espn, iptvChannels);
-      byGroup.putIfAbsent(espn.league, () => []).add(match);
+      String normalize(String text) =>
+          text.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+
+      for (final broadcast in broadcasts) {
+        final duplicate = byGroup.values.expand((list) => list).any((match) {
+          if (match.matchDate == null) return false;
+
+          final sameTeams = normalize(match.homeTeam ?? '') ==
+                  normalize(broadcast.homeTeam) &&
+              normalize(match.awayTeam ?? '') == normalize(broadcast.awayTeam);
+
+          final difference =
+              match.matchDate!.difference(broadcast.eventDate).inMinutes.abs();
+
+          return sameTeams && difference <= 120;
+        });
+
+        if (duplicate) continue;
+
+        final date = broadcast.eventDate;
+
+        final time = '${date.hour.toString().padLeft(2, '0')}:'
+            '${date.minute.toString().padLeft(2, '0')}';
+
+        final match = FootballMatch(
+          title: '${broadcast.homeTeam} x ${broadcast.awayTeam}',
+          time: time,
+          channels: [],
+          groupName: broadcast.leagueName,
+          homeTeam: broadcast.homeTeam,
+          awayTeam: broadcast.awayTeam,
+          matchDate: date,
+          status: 'pre',
+          isLive: false,
+          broadcasterNames: [broadcast.channelName],
+        );
+
+        byGroup.putIfAbsent(broadcast.leagueName, () => []).add(match);
+      }
+
+      debugPrint('[BZZOIRO] Integração concluída.');
+    } catch (e) {
+      debugPrint('[BZZOIRO] Erro: $e');
     }
-    for (final espn in tomorrowMatches) {
-      final match = _toFootballMatch(espn, iptvChannels);
-      byGroup.putIfAbsent('${espn.league} (Amanhã)', () => []).add(match);
+
+    for (var i = 0; i < results.length; i++) {
+      final date = dates[i];
+
+      final dateLabel = '${date.day.toString().padLeft(2, '0')}/'
+          '${date.month.toString().padLeft(2, '0')}';
+
+      for (final espn in results[i]) {
+        final match = _toFootballMatch(espn, iptvChannels);
+
+        final groupName = i == 0 ? espn.league : '${espn.league} ($dateLabel)';
+
+        byGroup.putIfAbsent(groupName, () => []).add(match);
+      }
+    }
+
+    final broadcasts = await BzzoiroService.fetchBrazilBroadcasts();
+    for (final broadcast in broadcasts) {
+      final exists = byGroup.values.expand((list) => list).any((match) {
+        final sameTeams = match.homeTeam?.toLowerCase() ==
+                broadcast.homeTeam.toLowerCase() &&
+            match.awayTeam?.toLowerCase() == broadcast.awayTeam.toLowerCase();
+        final sameDate = match.matchDate != null &&
+            match.matchDate!.year == broadcast.eventDate.year &&
+            match.matchDate!.month == broadcast.eventDate.month &&
+            match.matchDate!.day == broadcast.eventDate.day;
+
+        return sameTeams && sameDate;
+      });
+      if (exists) continue;
+
+      final channels = ChannelMatcher.match(
+        iptvChannels: iptvChannels,
+        candidates: [broadcast.channelName],
+      ).matched;
+      final match = FootballMatch(
+        title: '${broadcast.homeTeam} x ${broadcast.awayTeam}',
+        time: _formatTime(broadcast.eventDate),
+        channels: ChannelRanker.rank(channels),
+        groupName: broadcast.leagueName,
+        homeTeam: broadcast.homeTeam,
+        awayTeam: broadcast.awayTeam,
+        broadcasterNames: [broadcast.channelName],
+        matchDate: broadcast.eventDate,
+      );
+
+      byGroup.putIfAbsent(broadcast.leagueName, () => []).add(match);
     }
 
     for (final list in byGroup.values) {
@@ -93,9 +197,9 @@ class FootballRepository {
     if (server.isEmpty) return [];
     final url =
         '$server/player_api.php?username=$username&password=$password&action=get_live_streams';
-    final res = await http.get(Uri.parse(url));
-    if (res.statusCode != 200) return [];
-    return List<Map<String, dynamic>>.from(json.decode(res.body) as List);
+    final response = await http.get(Uri.parse(url));
+    if (response.statusCode != 200) return [];
+    return List<Map<String, dynamic>>.from(json.decode(response.body) as List);
   }
 
   FootballMatch _toFootballMatch(

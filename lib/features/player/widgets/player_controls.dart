@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
@@ -59,7 +59,7 @@ class PlayerControls extends StatelessWidget {
               ListTile(
                 leading:
                     const Icon(Icons.hd_outlined, color: Color(0xFFFF6D1A)),
-                title: const Text('ResoluÃ§Ã£o (FHD/HD)',
+                title: const Text('Resolução (FHD/HD)',
                     style: TextStyle(color: Color(0xFFF5F1EA))),
                 onTap: () {
                   Navigator.pop(context);
@@ -69,7 +69,7 @@ class PlayerControls extends StatelessWidget {
             if (isLive && onSwitchTabTap != null)
               ListTile(
                 leading: const Icon(Icons.dashboard, color: Color(0xFFFF6D1A)),
-                title: const Text('Ao Vivo / Filmes / SÃ©ries',
+                title: const Text('Ao Vivo / Filmes / Séries',
                     style: TextStyle(color: Color(0xFFF5F1EA))),
                 onTap: () {
                   Navigator.pop(context);
@@ -253,7 +253,7 @@ class PlayerControls extends StatelessWidget {
                         child: IconButton(
                           icon: const Icon(Icons.hd_outlined,
                               color: Colors.white),
-                          tooltip: 'ResoluÃ§Ã£o',
+                          tooltip: 'Resolução',
                           onPressed: onResolutionTap,
                         ),
                       ),
@@ -263,7 +263,7 @@ class PlayerControls extends StatelessWidget {
                         child: IconButton(
                           icon:
                               const Icon(Icons.dashboard, color: Colors.white),
-                          tooltip: 'Ao Vivo / Filmes / SÃ©ries',
+                          tooltip: 'Ao Vivo / Filmes / Séries',
                           onPressed: onSwitchTabTap,
                         ),
                       ),
@@ -294,4 +294,3 @@ class PlayerControls extends StatelessWidget {
     );
   }
 }
-

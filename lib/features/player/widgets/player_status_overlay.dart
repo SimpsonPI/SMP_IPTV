@@ -42,8 +42,7 @@ class PlayerStatusOverlay extends StatelessWidget {
             Icon(icon, color: const Color(0xFFF5F1EA), size: 40),
             Text(
               '$percent%',
-              style: const TextStyle(
-                  color: Color(0xFFF5F1EA), fontSize: 20),
+              style: const TextStyle(color: Color(0xFFF5F1EA), fontSize: 20),
             ),
           ],
         ),

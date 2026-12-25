@@ -65,7 +65,6 @@ class _TechGridPainter extends CustomPainter {
     for (double y = 0; y < size.height; y += step) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
     }
-
   }
 
   @override

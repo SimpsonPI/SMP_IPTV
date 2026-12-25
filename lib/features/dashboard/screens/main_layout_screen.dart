@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:iptv_player/features/live_tv/screens/live_tv_screen.dart';
 import 'package:iptv_player/features/movies/screens/movies_screen.dart';
 import 'package:iptv_player/features/series/screens/series_screen.dart';
@@ -46,16 +46,16 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
     if (!mounted) return;
     final idx = MainLayoutScreen.tabIndex.value;
     if (idx >= 0 && idx < 7 && idx != _currentIndex) {
-      setState(() => _currentIndex = idx);
+      FocusManager.instance.primaryFocus?.unfocus(); setState(() => _currentIndex = idx);
     }
   }
 
   Widget _buildTvSidebar() {
     const items = <({IconData icon, String label})>[
-      (icon: Icons.home, label: 'InÃ­cio'),
+      (icon: Icons.home, label: 'Início'),
       (icon: Icons.live_tv, label: 'Ao Vivo'),
       (icon: Icons.movie, label: 'Filmes'),
-      (icon: Icons.video_library, label: 'SÃ©ries'),
+      (icon: Icons.video_library, label: 'Séries'),
       (icon: Icons.sports_soccer, label: 'Futebol'),
       (icon: Icons.calendar_today, label: 'Guia'),
       (icon: Icons.settings, label: 'Ajustes'),
@@ -75,7 +75,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: TvFocusable(
                 onTap: () {
-                  setState(() => _currentIndex = index);
+                  FocusManager.instance.primaryFocus?.unfocus(); setState(() => _currentIndex = index);
                   MainLayoutScreen.tabIndex.value = index;
                 },
                 child: Container(

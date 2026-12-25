@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final releases = vod.take(20).map((v) {
         return HomeItem(
           id: (v['stream_id'] ?? v['num'] ?? '').toString(),
-          title: (v['name'] ?? 'Sem tÃ­tulo').toString(),
+          title: (v['name'] ?? 'Sem título').toString(),
           subtitle: (v['year']?.toString().isNotEmpty ?? false)
               ? v['year'].toString()
               : null,
@@ -174,7 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ..._myList.map((item) => item.id),
       };
 
-      // 1. Filtra adulto/rÃ¡dio + exige EPG
+      // 1. Filtra adulto/rádio + exige EPG
       final valid = <Map<String, dynamic>>[];
       for (final stream in liveStreams) {
         final channel = Map<String, dynamic>.from(stream as Map);
@@ -220,14 +220,14 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       }
 
-      // 3. Junta e deduplica DE NOVO (garante que byCategory nÃ£o repita com others)
+      // 3. Junta e deduplica DE NOVO (garante que byCategory não repita com others)
       final combined = <Map<String, dynamic>>[
         ...byCategory.values,
         ...favored,
         ...others,
       ];
       final finalList =
-          ChannelFilter.uniqueChannels(combined).take(12).toList();
+          ChannelFilter.uniqueChannels(combined).toList();
 
       if (!mounted) return;
       _liveChannels = finalList;
@@ -246,6 +246,7 @@ class _HomeScreenState extends State<HomeScreen> {
         channelName: channelName,
         channelLogo: channel['stream_icon']?.toString(),
         streamId: channel['stream_id']?.toString(),
+        category: (channel['category'] ?? channel['category_name'] ?? channel['group'] ?? channel['group_title'])?.toString(),
         program: _epgRepository.getCurrentProgram(
           epgChannelId: channel['epg_channel_id']?.toString(),
           channelName: channelName,

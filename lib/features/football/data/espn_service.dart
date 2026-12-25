@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 
 class EspnMatch {
   final String homeTeam;
@@ -47,84 +48,99 @@ class EspnService {
   static Future<List<EspnMatch>> fetchMatchesForDate(DateTime date) async {
     final dateStr =
         '${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}';
-    final url = Uri.parse(
-        'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$dateStr');
-    final response = await http.get(url);
-    if (response.statusCode != 200) return [];
 
-    final data = json.decode(response.body) as Map<String, dynamic>;
-    final events = data['events'] as List? ?? [];
     final matches = <EspnMatch>[];
+    final seenIds = <String>{};
 
-    for (final e in events) {
-      final competitions = e['competitions'] as List? ?? [];
-      for (final competition in competitions) {
-        final competitors = competition['competitors'] as List? ?? [];
-        if (competitors.length < 2) continue;
+    for (final entry in EspnMatch.leagueSlugs.entries) {
+      final leagueName = entry.key;
+      final leagueSlug = entry.value;
 
-        final home = competitors.firstWhere(
-          (c) => c['homeAway'] == 'home',
-          orElse: () => competitors[0],
-        );
-        final away = competitors.firstWhere(
-          (c) => c['homeAway'] == 'away',
-          orElse: () => competitors[1],
+      try {
+        final url = Uri.parse(
+          'https://site.api.espn.com/apis/site/v2/sports/soccer/$leagueSlug/scoreboard?dates=$dateStr',
         );
 
-        final status =
-            competition['status']['type']['state']?.toString() ?? 'pre';
-        final dateStr = competition['date']?.toString() ?? '';
-        final date = DateTime.tryParse(dateStr);
-        if (date == null) continue;
-        final localDate = date.toLocal();
+        final response = await http.get(url).timeout(
+              const Duration(seconds: 15),
+            );
 
-        String league = competition['altGameNote']?.toString() ?? '';
-        if (league.isEmpty) {
-          league = _prettifyLeague(e['season']?['slug']?.toString() ?? '');
+        if (response.statusCode != 200) {
+          continue;
         }
-        if (league.isEmpty) league = 'FUTEBOL';
 
-        final slug = _slugForLeague(league);
-        final round = competition['notes']?.toString() ?? '';
-        // Ignora jogos encerrados
-        if (status == 'post') continue;
-        matches.add(EspnMatch(
-          homeTeam: home['team']['displayName']?.toString() ?? '',
-          awayTeam: away['team']['displayName']?.toString() ?? '',
-          league: league,
-          leagueSlug: slug,
-          startTime: localDate,
-          status: status,
-          homeScore: home['score']?.toString(),
-          awayScore: away['score']?.toString(),
-          homeLogo: home['team']['logo']?.toString(),
-          awayLogo: away['team']['logo']?.toString(),
-          displayClock: competition['status']?['displayClock']?.toString(),
-          round: round.isEmpty ? null : round,
-        ));
+        final data = json.decode(
+          utf8.decode(response.bodyBytes),
+        ) as Map<String, dynamic>;
+
+        final events = data['events'] as List? ?? [];
+        debugPrint(
+          '[ESPN] Liga: $leagueName | Data: $dateStr | Eventos: ${events.length}',
+        );
+
+        for (final event in events) {
+          if (event is! Map) continue;
+
+          final eventId = event['id']?.toString() ?? '';
+
+          if (eventId.isNotEmpty && !seenIds.add(eventId)) {
+            continue;
+          }
+
+          final competitions = event['competitions'] as List? ?? [];
+
+          for (final competition in competitions) {
+            if (competition is! Map) continue;
+
+            final competitors = competition['competitors'] as List? ?? [];
+            if (competitors.length < 2) continue;
+
+            final home = competitors.firstWhere(
+              (c) => c['homeAway'] == 'home',
+              orElse: () => competitors.first,
+            );
+
+            final away = competitors.firstWhere(
+              (c) => c['homeAway'] == 'away',
+              orElse: () => competitors.last,
+            );
+
+            final dateValue = competition['date']?.toString() ??
+                event['date']?.toString() ??
+                '';
+
+            final matchDate = DateTime.tryParse(dateValue);
+            if (matchDate == null) continue;
+
+            final status =
+                competition['status']?['type']?['state']?.toString() ?? 'pre';
+
+            matches.add(
+              EspnMatch(
+                homeTeam: home['team']?['displayName']?.toString() ?? '',
+                awayTeam: away['team']?['displayName']?.toString() ?? '',
+                league: leagueName,
+                leagueSlug: leagueSlug,
+                startTime: matchDate.toLocal(),
+                status: status,
+                homeScore: home['score']?.toString(),
+                awayScore: away['score']?.toString(),
+                homeLogo: home['team']?['logo']?.toString(),
+                awayLogo: away['team']?['logo']?.toString(),
+                displayClock:
+                    competition['status']?['displayClock']?.toString(),
+              ),
+            );
+          }
+        }
+      } catch (e) {
+        debugPrint('[ESPN] Erro em $leagueSlug: $e');
       }
     }
+
+    debugPrint('[ESPN] Data $dateStr: ${matches.length} jogos');
+
     return matches;
-  }
-
-  static String _prettifyLeague(String slug) {
-    final lower = slug.toLowerCase();
-    if (lower.contains('bra')) return 'Brasileirão Série A';
-    if (lower.contains('premier')) return 'Premier League';
-    if (lower.contains('champions')) return 'Champions League';
-    if (lower.contains('europa-league')) return 'Europa League';
-    if (lower.contains('esp')) return 'La Liga';
-    if (lower.contains('fra')) return 'Ligue 1';
-    if (lower.contains('ger')) return 'Bundesliga';
-    if (lower.contains('ita')) return 'Serie A';
-    return '';
-  }
-
-  static String? _slugForLeague(String league) {
-    for (final entry in EspnMatch.leagueSlugs.entries) {
-      if (entry.key.toLowerCase() == league.toLowerCase()) return entry.value;
-    }
-    return null;
   }
 
   static Future<List<Map<String, dynamic>>> fetchStandings(
@@ -134,7 +150,8 @@ class EspnService {
     final response = await http.get(url);
     if (response.statusCode != 200) return [];
 
-    final data = json.decode(response.body) as Map<String, dynamic>;
+    final data =
+        json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     final children = data['children'] as List? ?? [];
     if (children.isEmpty) return [];
 

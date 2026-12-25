@@ -35,6 +35,8 @@ class BzzoiroService {
     var fetchedItems = 0;
     final list = <BzzoiroBroadcast>[];
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final lastDay = today.add(const Duration(days: 15));
 
     while (fetchedItems < maxItems) {
       final requestUrl = baseUrl.replace(
@@ -63,10 +65,7 @@ class BzzoiroService {
         final dt = DateTime.tryParse(
           r['event_date']?.toString() ?? '',
         )?.toLocal();
-        if (dt == null ||
-            dt.year != now.year ||
-            dt.month != now.month ||
-            dt.day != now.day) {
+        if (dt == null || dt.isBefore(today) || !dt.isBefore(lastDay)) {
           continue;
         }
 

@@ -1,4 +1,5 @@
-﻿import 'dart:async';
+import 'dart:ui' show ImageFilter;
+import 'dart:async';
 
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 import 'package:iptv_player/features/epg/data/epg_short_service.dart';
@@ -173,14 +174,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _syncCurrentIndexToPlaylist() {
     final groups = _groupedPlaylist();
-    if (groups.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Nenhuma opção de resolução disponível.'),
-        ),
-      );
-      return;
-    }
+    if (groups.isEmpty) return;
     final currentIndex = groups.indexWhere(
       (group) => group.versions.any(
         (version) => version['stream_id']?.toString() == _currentStreamId,
@@ -299,12 +293,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF16110D),
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) => SafeArea(
-        child: ListView(
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF16110D).withValues(alpha: 0.55),
+                border: Border.all(color: Colors.white12, width: 1),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: ListView(
           shrinkWrap: true,
           children: [
             for (final version in group.versions)
@@ -332,6 +338,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
           ],
         ),
+              ),
+            ),
+          ),
       ),
     );
   }
@@ -781,12 +790,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _showSwitchTabSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF552700),
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF552700).withValues(alpha: 0.55),
+                border: Border.all(color: Colors.white12, width: 1),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
@@ -825,6 +846,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ],
         ),
+              ),
+            ),
+          ),
       ),
     );
   }
@@ -835,16 +859,67 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _showPlaylistBottomSheet() async {
-    final playlist = _playlistMapsForGroups(_groupedPlaylist());
-    if (playlist.isEmpty) return;
+    String? currentCategory;
+    final widgetPlaylist = widget.playlist;
+    if (widgetPlaylist != null) {
+      for (final ch in widgetPlaylist) {
+        if (ch['stream_id']?.toString() == _currentStreamId) {
+          currentCategory =
+              ch['category']?.toString() ?? ch['category_name']?.toString();
+          break;
+        }
+      }
+    }
+
+    final grouped = _groupedPlaylist();
+    final allChannels = _playlistMapsForGroups(grouped);
+
     final epgMap = <String, EpgProgramItem?>{};
+    final filtered = <Map<String, dynamic>>[];
+
+    for (final ch in allChannels) {
+      if (currentCategory != null && currentCategory.trim().isNotEmpty) {
+        final chCategory =
+            ch['category']?.toString() ?? ch['category_name']?.toString();
+        if (chCategory != null &&
+            chCategory.trim().isNotEmpty &&
+            chCategory != currentCategory) {
+          continue;
+        }
+      }
+
+      final streamId = ch['stream_id']?.toString() ?? '';
+      final channelName = ch['name']?.toString() ?? '';
+      final epgChannelId = ch['epg_channel_id']?.toString();
+      final program = _epgRepo.getCurrentProgram(
+        epgChannelId: epgChannelId,
+        channelName: channelName,
+      );
+
+      if (program != null) {
+        epgMap[streamId] = program;
+        filtered.add(ch);
+      }
+    }
+
+    if (filtered.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nenhum canal com EPG disponivel nesta categoria.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
     if (!mounted) return;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) => PlayerPlaylistSheet(
-        playlist: playlist,
+        playlist: filtered,
         currentIndex: _currentIndex,
         epgByStreamId: epgMap,
         onChannelSelected: (index, ch) {

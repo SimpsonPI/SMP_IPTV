@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:iptv_player/features/live_tv/widgets/category_drawer.dart';
 import 'package:iptv_player/features/live_tv/widgets/category_sidebar.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +20,7 @@ import 'package:iptv_player/features/live_tv/widgets/open_channels_row.dart';
 import 'package:iptv_player/features/live_tv/widgets/movies_carousel.dart';
 import 'package:iptv_player/core/api/tmdb_service.dart';
 import 'package:iptv_player/features/live_tv/widgets/channel_card.dart';
+import 'package:iptv_player/core/utils/search_normalizer.dart';
 
 class LiveTvScreen extends StatefulWidget {
   final String server;
@@ -63,6 +64,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   @override
   void initState() {
+    FocusManager.instance.primaryFocus?.unfocus();
     super.initState();
     _epgUpdateSubscription = _epgRepository.updates.listen((_) {
       _refreshVisibleChannelsWithEpg();
@@ -290,14 +292,15 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
     List<ChannelGroup> groups,
     String query,
   ) {
-    final normalizedQuery = query.trim().toLowerCase();
+    final normalizedQuery = SearchNormalizer.normalize(query);
     if (normalizedQuery.isEmpty) return groups;
     return groups.where((group) {
-      return group.displayName.toLowerCase().contains(normalizedQuery) ||
+      return SearchNormalizer.normalize(group.displayName)
+              .contains(normalizedQuery) ||
           group.versions.any(
-            (version) => (version['name']?.toString() ?? '')
-                .toLowerCase()
-                .contains(normalizedQuery),
+            (version) => SearchNormalizer.normalize(
+              version['name']?.toString() ?? '',
+            ).contains(normalizedQuery),
           );
     }).toList();
   }

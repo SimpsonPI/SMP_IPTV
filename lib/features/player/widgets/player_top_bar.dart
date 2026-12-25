@@ -1,4 +1,4 @@
-﻿import 'dart:ui';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
@@ -64,4 +64,3 @@ class PlayerTopBar extends StatelessWidget {
     );
   }
 }
-

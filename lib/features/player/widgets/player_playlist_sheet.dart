@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:iptv_player/core/storage/channel_resolution_service.dart';
 import 'package:iptv_player/core/widgets/tv_focusable.dart';
@@ -57,12 +58,24 @@ class _PlayerPlaylistSheetState extends State<PlayerPlaylistSheet> {
         ChannelGrouper.baseKeyOf(channel['name']?.toString() ?? '');
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF16110D),
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (sheetContext) => SafeArea(
-        child: ListView(
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF16110D).withValues(alpha: 0.55),
+                border: Border.all(color: Colors.white12, width: 1),
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: ListView(
           shrinkWrap: true,
           children: [
             for (final version in versions)
@@ -114,6 +127,9 @@ class _PlayerPlaylistSheetState extends State<PlayerPlaylistSheet> {
                 ),
           ],
         ),
+              ),
+            ),
+          ),
       ),
     );
   }

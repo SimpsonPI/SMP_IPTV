@@ -1,4 +1,4 @@
-﻿import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iptv_player/features/live_tv/screens/live_tv_screen.dart';
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
 
@@ -22,4 +22,3 @@ class CredentialsService {
     EpgXmlRepository.clearCache();
   }
 }
-

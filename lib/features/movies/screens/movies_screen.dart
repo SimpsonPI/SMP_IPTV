@@ -110,14 +110,14 @@ class _MoviesScreenState extends State<MoviesScreen> {
 
   void _filterMovies(String query) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) {
-      setState(() => filteredMovies = movies);
-      return;
-    }
+
     setState(() {
-      filteredMovies = movies
-          .where((m) => (m['name']?.toString() ?? '').toLowerCase().contains(q))
-          .toList();
+      filteredMovies = q.isEmpty
+          ? List<dynamic>.from(movies)
+          : movies.where((movie) {
+              final name = (movie['name'] ?? '').toString().toLowerCase();
+              return name.contains(q);
+            }).toList();
     });
   }
 
@@ -394,4 +394,3 @@ class _MoviesScreenState extends State<MoviesScreen> {
     );
   }
 }
-

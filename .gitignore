@@ -45,3 +45,10 @@ app.*.map.json
 /android/app/release
 .env
 API KEY.txt
+
+# Backups gerados por scripts de ajuste
+_backup_*/
+*.bak
+*.bak2
+*.bak_*
+*.dart.bak

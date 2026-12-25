@@ -12,7 +12,8 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   static const Duration _totalDuration = Duration(milliseconds: 3500);
   static const double _impactAt = 0.34;
   static const double _smpSettleAt = 0.52;
@@ -25,7 +26,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: _totalDuration)..forward();
+    _controller = AnimationController(vsync: this, duration: _totalDuration)
+      ..forward();
     _tocarAudioControlado();
   }
 
@@ -70,14 +72,16 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => MainLayoutScreen(server: server, username: username, password: password),
+          builder: (_) => MainLayoutScreen(
+              server: server, username: username, password: password),
         ),
       );
     } else {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => const SettingsScreen(server: '', username: '', password: ''),
+          builder: (_) =>
+              const SettingsScreen(server: '', username: '', password: ''),
         ),
       );
     }
@@ -112,12 +116,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           if (t >= _impactAt) {
             if (t < _impactAt + 0.08) {
               final l = _clamp01((t - _impactAt) / 0.08);
-              imgScale =
-                  _lerp(0.6, 1.12, Curves.easeOutCubic.transform(l));
+              imgScale = _lerp(0.6, 1.12, Curves.easeOutCubic.transform(l));
             } else if (t < _smpSettleAt) {
               final l = _clamp01(
-                (t - (_impactAt + 0.08)) /
-                    (_smpSettleAt - (_impactAt + 0.08)),
+                (t - (_impactAt + 0.08)) / (_smpSettleAt - (_impactAt + 0.08)),
               );
               imgScale = _lerp(1.12, 1.0, Curves.easeOutBack.transform(l));
             } else {
@@ -147,14 +149,17 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           // Fade-out final
           double globalOpacity = 1.0;
           if (t > _exitStartAt) {
-            globalOpacity = 1.0 - Curves.easeIn.transform(_clamp01((t - _exitStartAt) / (1 - _exitStartAt)));
+            globalOpacity = 1.0 -
+                Curves.easeIn.transform(
+                    _clamp01((t - _exitStartAt) / (1 - _exitStartAt)));
           }
 
           return Opacity(
             opacity: globalOpacity,
             child: Stack(
               children: [
-                Positioned.fill(child: Container(color: const Color(0xFF0A0700))),
+                Positioned.fill(
+                    child: Container(color: const Color(0xFF0A0700))),
                 // Halo central dourado (cresce com glow)
                 Positioned.fill(
                   child: Center(
@@ -165,7 +170,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                         shape: BoxShape.circle,
                         gradient: RadialGradient(
                           colors: [
-                            const Color(0xFF4A2800).withValues(alpha: 0.55 + 0.25 * glow),
+                            const Color(0xFF4A2800)
+                                .withValues(alpha: 0.55 + 0.25 * glow),
                             Colors.transparent,
                           ],
                           stops: const [0.0, 0.75],
@@ -185,7 +191,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                           decoration: BoxDecoration(
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFFFFC107).withValues(alpha: 0.55 * glow),
+                                color: const Color(0xFFFFC107)
+                                    .withValues(alpha: 0.55 * glow),
                                 blurRadius: 70 * glow,
                                 spreadRadius: 10 * glow,
                               ),
@@ -205,15 +212,15 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                     ),
                   ),
 
-                  if (flashOpacity > 0)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: Container(
-                          color: const Color(0xFFFFE0A0)
-                              .withValues(alpha: flashOpacity),
-                        ),
+                if (flashOpacity > 0)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Container(
+                        color: const Color(0xFFFFE0A0)
+                            .withValues(alpha: flashOpacity),
                       ),
                     ),
+                  ),
               ],
             ),
           );

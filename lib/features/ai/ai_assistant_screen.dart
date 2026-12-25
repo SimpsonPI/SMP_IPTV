@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
@@ -12,21 +12,28 @@ class AiAssistantScreen extends StatefulWidget {
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   final TextEditingController _controller = TextEditingController();
   final List<Map<String, String>> _messages = [
-    {'role': 'model', 'text': 'Olá! Sou o Assistente SMP. Posso te ajudar a encontrar jogos, filmes ou canais. O que você procura hoje?'}
+    {
+      'role': 'model',
+      'text':
+          'Olá! Sou o Assistente SMP. Posso te ajudar a encontrar jogos, filmes ou canais. O que você procura hoje?'
+    }
   ];
   bool _isLoading = false;
 
   Future<String> _buscarJogosNaEspn({DateTime? data}) async {
     try {
       final dataAlvo = data ?? DateTime.now();
-      final dataFormatada = '${dataAlvo.year}${dataAlvo.month.toString().padLeft(2, '0')}${dataAlvo.day.toString().padLeft(2, '0')}';
-      final url = Uri.parse('https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$dataFormatada');
+      final dataFormatada =
+          '${dataAlvo.year}${dataAlvo.month.toString().padLeft(2, '0')}${dataAlvo.day.toString().padLeft(2, '0')}';
+      final url = Uri.parse(
+          'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$dataFormatada');
       final res = await http.get(url);
       if (res.statusCode != 200) return 'Não foi possível buscar os jogos.';
 
       final dataJson = json.decode(res.body);
       final events = dataJson['events'] as List? ?? [];
-      if (events.isEmpty) return 'Não há jogos de futebol para ${dataAlvo.day}/${dataAlvo.month}.';
+      if (events.isEmpty)
+        return 'Não há jogos de futebol para ${dataAlvo.day}/${dataAlvo.month}.';
 
       final buffer = StringBuffer();
       for (var e in events) {
@@ -38,15 +45,21 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         final canais = <String>[];
         for (var b in broadcasts) {
           final names = b['names'] as List? ?? [];
-          for (var n in names) { canais.add(n.toString()); }
+          for (var n in names) {
+            canais.add(n.toString());
+          }
         }
-        final dateLocal = DateTime.tryParse(comp['date']?.toString() ?? '')?.toLocal();
-        final hora = dateLocal != null ? '${dateLocal.hour.toString().padLeft(2, '0')}:${dateLocal.minute.toString().padLeft(2, '0')}' : '';
+        final dateLocal =
+            DateTime.tryParse(comp['date']?.toString() ?? '')?.toLocal();
+        final hora = dateLocal != null
+            ? '${dateLocal.hour.toString().padLeft(2, '0')}:${dateLocal.minute.toString().padLeft(2, '0')}'
+            : '';
         final statusTxt = status == 'in' ? 'AO VIVO' : 'Hoje $hora';
         final score = status == 'in' && comp['competitors'] != null
             ? ' (${comp['competitors'][0]['score']} x ${comp['competitors'][1]['score']})'
             : '';
-        buffer.writeln('- $name$score [$statusTxt] — Canal: ${canais.isNotEmpty ? canais.join(', ') : 'não informado'}');
+        buffer.writeln(
+            '- $name$score [$statusTxt] — Canal: ${canais.isNotEmpty ? canais.join(', ') : 'não informado'}');
       }
       return buffer.toString().trim();
     } catch (_) {
@@ -61,7 +74,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
     if (apiKey == null || apiKey.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Chave da API não configurada no .env'), backgroundColor: Colors.red),
+        const SnackBar(
+            content: Text('Chave da API não configurada no .env'),
+            backgroundColor: Colors.red),
       );
       return;
     }
@@ -82,7 +97,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       }
 
       final jogosDoDia = await _buscarJogosNaEspn(data: dataBusca);
-      final dataFormatada = '${dataBusca.day.toString().padLeft(2, '0')}/${dataBusca.month.toString().padLeft(2, '0')}/${dataBusca.year}';
+      final dataFormatada =
+          '${dataBusca.day.toString().padLeft(2, '0')}/${dataBusca.month.toString().padLeft(2, '0')}/${dataBusca.year}';
 
       final promptFinal = '''
 Você é o Assistente do SMP IPTV. Data consultada: $dataFormatada.
@@ -101,11 +117,21 @@ Regras obrigatórias:
 5. Seja curto.
 ''';
 
-      final url = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$apiKey');
+      final url = Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$apiKey');
       final response = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
-        body: json.encode({'contents': [{'role': 'user', 'parts': [{'text': promptFinal}]}]}),
+        body: json.encode({
+          'contents': [
+            {
+              'role': 'user',
+              'parts': [
+                {'text': promptFinal}
+              ]
+            }
+          ]
+        }),
       );
 
       if (response.statusCode == 200) {
@@ -122,7 +148,8 @@ Regras obrigatórias:
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _messages.add({'role': 'model', 'text': 'Desculpe, ocorreu um erro: $e'});
+        _messages
+            .add({'role': 'model', 'text': 'Desculpe, ocorreu um erro: $e'});
         _isLoading = false;
       });
     }
@@ -140,7 +167,8 @@ Regras obrigatórias:
         line = line.substring(2).trim();
       }
 
-      final hasMatch = line.toLowerCase().contains(' x ') || line.toLowerCase().contains(' vs ');
+      final hasMatch = line.toLowerCase().contains(' x ') ||
+          line.toLowerCase().contains(' vs ');
       if (hasMatch) {
         String matchPart = line;
         String channelPart = '';
@@ -155,9 +183,14 @@ Regras obrigatórias:
             channelPart = line.substring(canalIndex).trim();
           }
         }
-        channelPart = channelPart.replaceAll('Canal:', '').replaceAll('Transmissão:', '').trim();
+        channelPart = channelPart
+            .replaceAll('Canal:', '')
+            .replaceAll('Transmissão:', '')
+            .trim();
 
-        final isMissing = channelPart.isEmpty || channelPart.toLowerCase().contains('não informado') || channelPart.toLowerCase().contains('nao informado');
+        final isMissing = channelPart.isEmpty ||
+            channelPart.toLowerCase().contains('não informado') ||
+            channelPart.toLowerCase().contains('nao informado');
 
         children.add(Container(
           margin: const EdgeInsets.only(bottom: 6),
@@ -165,8 +198,7 @@ Regras obrigatórias:
           decoration: BoxDecoration(
             color: const Color(0xFF211A15),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-                color: const Color(0xFFFF8A00).withOpacity(0.4)),
+            border: Border.all(color: const Color(0xFFFF8A00).withOpacity(0.4)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,18 +237,17 @@ Regras obrigatórias:
         children.add(Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(line,
-              style: const TextStyle(
-                  color: Color(0xFFF5F1EA), fontSize: 14)),
+              style: const TextStyle(color: Color(0xFFF5F1EA), fontSize: 14)),
         ));
       }
     }
 
     if (children.isEmpty) {
       return Text(text,
-          style:
-              const TextStyle(color: Color(0xFFF5F1EA), fontSize: 15));
+          style: const TextStyle(color: Color(0xFFF5F1EA), fontSize: 15));
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.start, children: children);
   }
 
   @override
@@ -234,8 +265,7 @@ Regras obrigatórias:
           children: [
             Icon(Icons.auto_awesome, color: Color(0xFFFF8A00)),
             SizedBox(width: 8),
-            Text('Assistente SMP',
-                style: TextStyle(color: Color(0xFFF5F1EA))),
+            Text('Assistente SMP', style: TextStyle(color: Color(0xFFF5F1EA))),
           ],
         ),
       ),
@@ -249,9 +279,11 @@ Regras obrigatórias:
                 final msg = _messages[i];
                 final isAi = msg['role'] == 'model';
                 return Align(
-                  alignment: isAi ? Alignment.centerLeft : Alignment.centerRight,
+                  alignment:
+                      isAi ? Alignment.centerLeft : Alignment.centerRight,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.85),
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.85),
                     child: Container(
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(12),
@@ -260,8 +292,10 @@ Regras obrigatórias:
                         borderRadius: BorderRadius.only(
                           topLeft: const Radius.circular(12),
                           topRight: const Radius.circular(12),
-                          bottomLeft: isAi ? Radius.zero : const Radius.circular(12),
-                          bottomRight: isAi ? const Radius.circular(12) : Radius.zero,
+                          bottomLeft:
+                              isAi ? Radius.zero : const Radius.circular(12),
+                          bottomRight:
+                              isAi ? const Radius.circular(12) : Radius.zero,
                         ),
                       ),
                       child: isAi
@@ -281,7 +315,11 @@ Regras obrigatórias:
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: orange, strokeWidth: 2)),
+                  SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          color: orange, strokeWidth: 2)),
                   const SizedBox(width: 8),
                   const Text('Buscando jogos...',
                       style: TextStyle(color: Color(0xFFB9A995))),
@@ -303,8 +341,11 @@ Regras obrigatórias:
                       hintStyle: const TextStyle(color: Color(0xFF7C6E61)),
                       filled: true,
                       fillColor: const Color(0xFF211A15),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(30),
+                          borderSide: BorderSide.none),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 10),
                     ),
                   ),
                 ),

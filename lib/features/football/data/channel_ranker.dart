@@ -8,7 +8,8 @@ class ChannelRanker {
   }) {
     final sorted = List<Map<String, dynamic>>.from(channels)
       ..sort((a, b) {
-        return _score(b['name'].toString()).compareTo(_score(a['name'].toString()));
+        return _score(b['name'].toString())
+            .compareTo(_score(a['name'].toString()));
       });
     return sorted.take(max).toList();
   }
