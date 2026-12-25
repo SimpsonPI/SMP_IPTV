@@ -62,14 +62,7 @@ class PlayerControls extends StatelessWidget {
                   onResolutionTap!();
                 },
               ),
-            ListTile(
-              leading: const Icon(Icons.list, color: Color(0xFFFF6D1A)),
-              title: const Text('Canais',
-                  style: TextStyle(color: Color(0xFFF5F1EA))),
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
+            
             if (onBrightnessTap != null)
               ListTile(
                 leading:

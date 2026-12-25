@@ -1,4 +1,4 @@
-﻿import 'dart:ui' show ImageFilter;
+import 'dart:ui' show ImageFilter;
 import 'dart:async';
 
 import 'package:iptv_player/features/epg/data/epg_xml_repository.dart';
@@ -549,7 +549,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _fallbackPlaylistLoaded = true;
 
     try {
-      // 1) Busca categorias e todos os canais ao vivo do provedor
       final categories = await XtreamService.getLiveCategories(
         server: widget.server,
         username: widget.username,
@@ -559,7 +558,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         server: widget.server,
         username: widget.username,
         password: widget.password,
-        categoryId: 'all',
+        categoryId: '',
       );
 
       if (!mounted) return;
@@ -572,7 +571,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         if (id.isNotEmpty) categoryNameById[id] = name;
       }
 
-      // 2) Localiza o canal atual na lista completa (por streamId ou nome)
+      // Categoria real do canal atual
       String? currentCategoryId;
       for (final ch in streams) {
         if (ch is! Map) continue;
@@ -585,41 +584,53 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       }
 
-      // 3) Filtra a lista:
-      //    - Bloqueia conteúdo adulto
-      //    - Se achou o category_id do canal atual, filtra por ele
-      //    - Se nao achou, filtra pelo prefixo do nome (ex.: "Cinemax", "Telecine", "HBO")
+      // Detecta a marca do canal atual (ignorando prefixos genericos como "Canal")
+      final genericWords = ['canal', 'tv', 'fhd', 'hd', 'sd', '4k', 'uhd'];
       final currentNameLower = widget.channelName.toLowerCase();
-      final firstToken = currentNameLower.split(' ').first;
+      final tokens = currentNameLower
+          .split(RegExp(r'\s+'))
+          .where((t) => t.isNotEmpty && !genericWords.contains(t))
+          .toList();
+      final brand = tokens.isNotEmpty ? tokens.first : '';
 
       final mapped = streams
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .where((ch) {
-        final name = ch['name']?.toString() ?? '';
-        final nameLower = name.toLowerCase();
-        final catId = ch['category_id']?.toString() ?? '';
-        final catName =
-            categoryNameById[catId] ?? ch['category_name']?.toString() ?? '';
+            final sid = ch['stream_id']?.toString() ?? '';
+            if (sid == _currentStreamId) return false; // nao mostra o canal atual
 
-        // Bloqueia adultos
-        if (ChannelFilter.isBlocked(name, categoryName: catName)) {
-          return false;
-        }
+            final name = ch['name']?.toString() ?? '';
+            final nameLower = name.toLowerCase();
+            final catId = ch['category_id']?.toString() ?? '';
+            final catName = categoryNameById[catId] ??
+                ch['category_name']?.toString() ??
+                '';
 
-        // 1) Categoria real encontrada
-        if (currentCategoryId != null && currentCategoryId.isNotEmpty) {
-          return catId == currentCategoryId;
-        }
+            if (ChannelFilter.isBlocked(name, categoryName: catName)) {
+              return false;
+            }
 
-        // 2) Fallback por prefixo do nome (ex.: "cinemax", "telecine", "hbo")
-        if (firstToken.isNotEmpty) {
-          return nameLower.contains(firstToken);
-        }
+            // 1) Se detectou uma marca valida (ex.: sony, telecine, hbo),
+            //    mantem canais que contenham essa marca no nome
+            if (brand.isNotEmpty && brand != 'de' && brand != 'do') {
+              if (nameLower.contains(brand)) return true;
+            }
 
-        // 3) Se nada disso funcionar, mantém (sem adultos)
-        return true;
-      }).toList();
+            // 2) Senao, usa a categoria real do canal atual
+            if (currentCategoryId != null && currentCategoryId.isNotEmpty) {
+              return catId == currentCategoryId;
+            }
+
+            // 3) Fallback: categoria de filmes
+            final catNameLower = catName.toLowerCase();
+            return catNameLower.contains('filme') ||
+                catNameLower.contains('movie') ||
+                catNameLower.contains('cinema') ||
+                catNameLower.contains('series') ||
+                catNameLower.contains('série');
+          })
+          .toList();
 
       setState(() => _fallbackPlaylist = mapped);
     } catch (_) {}
