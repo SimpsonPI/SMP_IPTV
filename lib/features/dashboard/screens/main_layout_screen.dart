@@ -46,7 +46,9 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
     if (!mounted) return;
     final idx = MainLayoutScreen.tabIndex.value;
     if (idx >= 0 && idx < 7 && idx != _currentIndex) {
-      FocusManager.instance.primaryFocus?.unfocus(); FocusManager.instance.primaryFocus?.unfocus(); setState(() => _currentIndex = idx);
+      FocusManager.instance.primaryFocus?.unfocus();
+      FocusScope.of(context).unfocus(); FocusManager.instance.primaryFocus?.unfocus();
+      FocusScope.of(context).unfocus(); setState(() => _currentIndex = idx);
     }
   }
 
@@ -75,7 +77,9 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
               padding: const EdgeInsets.only(bottom: 8),
               child: TvFocusable(
                 onTap: () {
-                  FocusManager.instance.primaryFocus?.unfocus(); FocusManager.instance.primaryFocus?.unfocus(); setState(() => _currentIndex = index);
+                  FocusManager.instance.primaryFocus?.unfocus();
+      FocusScope.of(context).unfocus(); FocusManager.instance.primaryFocus?.unfocus();
+      FocusScope.of(context).unfocus(); setState(() => _currentIndex = index);
                   MainLayoutScreen.tabIndex.value = index;
                 },
                 child: Container(

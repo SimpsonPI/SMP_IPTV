@@ -54,6 +54,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
   bool loadingCategories = true;
   bool loadingChannels = false;
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   final ParentalControlService _parental = ParentalControlService();
   final EpgXmlRepository _epgRepository = EpgXmlRepository();
   StreamSubscription<void>? _epgUpdateSubscription;
@@ -64,6 +65,9 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   @override
   void initState() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.unfocus();
+    });
     FocusManager.instance.primaryFocus?.unfocus();
     super.initState();
     _epgUpdateSubscription = _epgRepository.updates.listen((_) {
@@ -75,6 +79,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _epgUpdateSubscription?.cancel();
     super.dispose();
   }
@@ -590,18 +595,7 @@ class _LiveTvScreenState extends State<LiveTvScreen> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFF2A211C), width: 1),
               ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: _filterChannels,
-                style: const TextStyle(color: Color(0xFFF5F1EA), fontSize: 14),
-                decoration: const InputDecoration(
-                  hintText: 'Pesquisar canal...',
-                  hintStyle: TextStyle(color: Color(0xFF7C6E61)),
-                  prefixIcon: Icon(Icons.search, color: Color(0xFFFF8A00)),
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
+              child: const SizedBox.shrink(),
             ),
           ),
         ),
